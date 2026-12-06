@@ -528,7 +528,10 @@ def postazioni(request: HttpRequest) -> HttpResponse:
         try:
             if p.get("postazione", "").isdigit():
                 committenti.controlla_ids(request, Postazione.objects.all(), [int(p["postazione"])])
-            if p.get("azione") == "rigenera":
+            if p.get("azione") == "elimina":
+                nome = servizi.elimina_postazione(request.user, int(p["postazione"]))
+                messages.success(request, f"Postazione «{nome}» eliminata: le sue timbrature restano.")
+            elif p.get("azione") == "rigenera":
                 servizi.rigenera_link(request.user, int(p["postazione"]))
                 messages.success(request, "Nuovo link creato: aggiornalo nel client della postazione.")
             elif p.get("azione") == "associa":

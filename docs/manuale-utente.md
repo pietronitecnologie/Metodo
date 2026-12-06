@@ -623,6 +623,8 @@ di Metodo: la timbratura si apre dal menu **Timbrature → Timbra**.
 - **PC solo per timbrare** (chiosco): nel `client.toml` del PC si mette come indirizzo il link segreto, a
   schermo intero. Il client apre subito la timbratura. La pagina Postazioni mostra le due configurazioni da
   copiare.
+- **Elimina postazione** (in *Modifica*) la cancella: il suo link smette di funzionare e le timbrature fatte lì
+  restano. Per fermarla solo per un po' basta togliere *Attiva*.
 - Se il link finisce nelle mani sbagliate o il PC viene sostituito, **Nuovo link** disattiva il vecchio. Anche
   i PC associati smettono di essere postazioni: vanno associati di nuovo.
 - Lo stato **collegata / non collegata** indica se la postazione ha contattato il server negli ultimi 15 minuti.

@@ -58,6 +58,9 @@ ripristina_schede = false</pre></details>
         </form>
         <form method="post" class="mt-2" onsubmit="return confirm('Creare un nuovo link? Quello attuale smetterà di funzionare e andrà aggiornato nel client della postazione.')">{% csrf_token %}
           <input type="hidden" name="azione" value="rigenera"><input type="hidden" name="postazione" value="{{ p.pk }}"><button class="btn btn-sm btn-outline-danger">Nuovo link</button></form>
+        <form method="post" class="mt-2" onsubmit="return confirm('Eliminare la postazione «{{ p.nome|escapejs }}»? Il suo link smetterà di funzionare; le timbrature fatte lì restano.')">{% csrf_token %}
+          <input type="hidden" name="azione" value="elimina"><input type="hidden" name="postazione" value="{{ p.pk }}"><button class="btn btn-sm btn-danger">Elimina postazione</button>
+          <span class="form-text ms-1">Per fermarla solo per un po' basta togliere «Attiva».</span></form>
       </details>
     </div></div></div>
 {% endwith %}{% empty %}<div class="col-12"><div class="alert alert-light border">Nessuna postazione: creane una qui sotto.</div></div>{% endfor %}

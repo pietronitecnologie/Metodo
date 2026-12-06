@@ -980,3 +980,18 @@ def test_esportazioni_delle_timbrature(client, impianto, capo):
     )
     assert client.get("/timbrature/in-impianto/?formato=xlsx")["Content-Type"].startswith("application/vnd.openxml")
     assert mario.pk
+
+
+def test_elimina_postazione(client, impianto, capo, caporeparto):
+    ing = impianto["ingresso"]
+    servizi.timbra(ing, "1234", "ENT")
+    client.force_login(capo)
+    assert "Elimina postazione" in client.get("/timbrature/postazioni/").content.decode()
+    r = client.post("/timbrature/postazioni/", {"azione": "elimina", "postazione": ing.pk}, follow=True)
+    assert "eliminata" in r.content.decode()
+    assert not servizi.Postazione.objects.filter(pk=ing.pk).exists()
+    t = Timbratura.objects.get(lavoratore=impianto["mario"])
+    assert t.postazione is None  # la timbratura resta
+    assert client.get(f"/timbrature/p/{ing.token}/").status_code == 404  # il link non funziona più
+    with pytest.raises(OperazioneNonConsentita):
+        servizi.elimina_postazione(caporeparto, impianto["pls"].pk)

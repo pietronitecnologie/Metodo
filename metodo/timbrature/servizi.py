@@ -323,6 +323,16 @@ def salva_postazione(
     return p
 
 
+def elimina_postazione(utente: Any, postazione_id: int) -> str:
+    """Cancella la postazione: il suo link smette di funzionare. Le timbrature fatte lì restano (senza
+    postazione: nel cartellino e nell'elenco risultano comunque, con ora, lavoratore e reparto)."""
+    _richiedi(utente, F.TIMBRATURE_GESTIRE)
+    p = Postazione.objects.get(pk=postazione_id)
+    nome = p.nome
+    p.delete()
+    return nome
+
+
 def rigenera_link(utente: Any, postazione_id: int) -> Postazione:
     """Nuovo link segreto: il vecchio smette di funzionare (es. PC dismesso o link finito nelle mani sbagliate)."""
     _richiedi(utente, F.TIMBRATURE_GESTIRE)
