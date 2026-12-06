@@ -748,12 +748,11 @@ timbrature possibili in quel momento**: la prima, evidenziata, è la più probab
 | Postazione | Timbrature |
 |---|---|
 | Ingresso e uscita | Entrata, oppure **Entrata e inizio lavoro** in un reparto a scelta; poi Uscita, Inizio mensa, Inizio pausa, Fine lavoro nel reparto attuale e **Inizio lavoro in qualsiasi altro reparto**; dalla mensa o dalla pausa, la loro fine |
-| Reparto | Inizio lavoro nel reparto (anche passando da un altro reparto), Fine lavoro, Inizio mensa e pausa |
+| Area (reparto) | **Senza chiedere**: chi non è dentro entra e inizia il lavoro lì; chi è al lavoro in un'altra area (o in nessuna) **cambia reparto**; chi torna da mensa o pausa rientra. **Chiede** solo a chi è già al lavoro in quell'area: Inizio mensa, Inizio pausa o **Uscita** |
 
-- Di solito si timbra l'entrata alla postazione di ingresso. Se la prima timbratura della giornata è in un
-  reparto, la postazione la accetta (**Entrata e inizio lavoro**) e registra in automatico anche l'entrata, alla
-  stessa ora. Se lo stabilimento non ha una postazione di ingresso, le postazioni di reparto permettono anche
-  l'uscita.
+- Alla postazione di un'area basta passare il badge: la prima lettura registra l'entrata e l'inizio del lavoro
+  (alla stessa ora); passarlo su un'altra area è il cambio di reparto. Una seconda lettura nella stessa area
+  propone mensa, pausa o uscita: con Uscita si esce, come all'ingresso.
 - **Mensa e pausa** sospendono il reparto: alla fine il tempo torna al reparto di prima, senza timbrare di nuovo.
 - Un doppio tocco non registra due volte la stessa timbratura. Dopo 5 codici sbagliati la postazione si blocca
   per un minuto.

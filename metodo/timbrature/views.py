@@ -137,14 +137,7 @@ def postazione_timbra(request: HttpRequest, token: str) -> JsonResponse:
         t = servizi.timbra(p, request.POST.get("codice", ""), request.POST.get("tipo", ""))
     except OperazioneNonConsentita as exc:
         return JsonResponse({"ok": False, "errore": str(exc)}, status=400)
-    ora = timezone.localtime(t.momento)
-    cosa = servizi.etichetta_timbratura(t)
-    return JsonResponse(
-        {
-            "ok": True,
-            "messaggio": f"{servizi.saluto(t)} {t.lavoratore.nome}: {_minuscola(cosa)} alle {ora:%H:%M}.",
-        }
-    )
+    return JsonResponse({"ok": True, "messaggio": servizi.messaggio_timbratura(t)})
 
 
 @require_POST

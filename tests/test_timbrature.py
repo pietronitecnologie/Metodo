@@ -167,9 +167,6 @@ def test_badge_professionali_dei_lavoratori(client, impianto, capo, caporeparto)
 # ------------------------------------------------------------------------------------------ postazioni
 def test_regole_alle_postazioni(impianto):
     ing, pls = impianto["ingresso"], impianto["pls"]
-    r = servizi.identifica(pls, "1234")
-    # prima timbratura in reparto senza entrata: si accetta, con l'entrata aggiunta in automatico
-    assert [a["tipo"] for a in r["azioni"]] == ["IRP"] and r["azioni"][0]["etichetta"].startswith("Entrata e inizio")
     pul, cab = impianto["pulsanti"], impianto["cablaggi"]
     assert [a["tipo"] for a in servizi.identifica(ing, "1234")["azioni"]] == [
         "ENT",
@@ -181,20 +178,40 @@ def test_regole_alle_postazioni(impianto):
     servizi.timbra(ing, "1234", "ENT", adesso)
     with pytest.raises(OperazioneNonConsentita, match="non è possibile"):
         servizi.timbra(ing, "1234", "ENT", adesso + dt.timedelta(minutes=1))
-    r = servizi.identifica(pls, "1234")
-    assert [a["tipo"] for a in r["azioni"]] == ["IRP", "IME", "IPA"] and r["azioni"][0]["etichetta"].endswith(
-        "Pulsanti"
-    )
     servizi.timbra(pls, "1234", "IRP", adesso + dt.timedelta(minutes=5))
-    assert [a["tipo"] for a in servizi.identifica(pls, "1234")["azioni"]] == ["FRP", "IME", "IPA"]
-    assert servizi.identifica(pls, "1234")["stato"] == "Al lavoro in Pulsanti"
-    servizi.timbra(pls, "1234", "IME", adesso + dt.timedelta(hours=1))
+    assert servizi.identifica(ing, "1234")["stato"] == "Al lavoro in Pulsanti"
+    servizi.timbra(ing, "1234", "IME", adesso + dt.timedelta(hours=1))
     assert [a["tipo"] for a in servizi.identifica(ing, "1234")["azioni"]] == ["FME"]
     servizi.timbra(ing, "1234", "FME", adesso + dt.timedelta(hours=1, minutes=30))
-    assert servizi.stato(impianto["mario"]).reparto_id == impianto["pulsanti"].pk  # riprende il reparto
+    assert servizi.stato(impianto["mario"]).reparto_id == pul.pk  # riprende il reparto
     servizi.timbra(ing, "1234", "USC", adesso + dt.timedelta(hours=2))
     t = Timbratura.objects.get(tipo="IRP")
-    assert t.reparto == impianto["pulsanti"] and t.postazione == pls
+    assert t.reparto == pul and t.postazione == pls
+
+
+def test_postazione_di_area_entra_cambia_reparto_e_chiede_solo_dentro(impianto, capo):
+    pls, pul = impianto["pls"], impianto["pulsanti"]
+    cab_post = servizi.salva_postazione(capo, None, "Banco cablaggi", impianto["cablaggi"].pk, True)
+    mario = impianto["mario"]
+    # Fuori: la prima lettura in un'area registra subito entrata e inizio lavoro lì (senza chiedere).
+    r = servizi.identifica(pls, "1234")
+    assert r["registrata"] and "entrata e inizio lavoro – Pulsanti" in r["messaggio"]
+    assert list(Timbratura.objects.values_list("tipo", flat=True)) == ["ENT", "IRP"]
+    # Già al lavoro qui: si sceglie mensa, pausa o uscita.
+    r = servizi.identifica(pls, "1234")
+    assert not r.get("registrata") and [a["tipo"] for a in r["azioni"]] == ["IME", "IPA", "USC"]
+    # Su un'altra area: cambio di reparto, subito.
+    r = servizi.identifica(cab_post, "1234")
+    assert r["registrata"] and "Cablaggi" in r["messaggio"]
+    assert servizi.stato(mario).reparto_id == impianto["cablaggi"].pk
+    # Mensa dall'area, poi il rientro (stessa area) è automatico e riprende il reparto.
+    servizi.timbra(cab_post, "1234", "IME")
+    r = servizi.identifica(cab_post, "1234")
+    assert r["registrata"] and "fine mensa" in r["messaggio"] and servizi.stato(mario).in_mensa is False
+    # Uscita dall'area: esce davvero.
+    servizi.timbra(cab_post, "1234", "USC")
+    assert not servizi.stato(mario).presente
+    assert pul.pk
 
 
 def test_doppio_tocco_e_blocco_per_codici_sbagliati(impianto):
@@ -213,8 +230,7 @@ def test_doppio_tocco_e_blocco_per_codici_sbagliati(impianto):
 def test_senza_postazione_di_ingresso_si_entra_dal_reparto(impianto, capo):
     servizi.salva_postazione(capo, impianto["ingresso"].pk, "Ingresso", None, False)  # disattivata
     pls = impianto["pls"]
-    assert [a["tipo"] for a in servizi.identifica(pls, "1234")["azioni"]] == ["IRP", "ENT"]
-    servizi.timbra(pls, "1234", "IRP")
+    assert servizi.identifica(pls, "1234")["registrata"]
     assert list(Timbratura.objects.values_list("tipo", flat=True)) == ["ENT", "IRP"]  # entrata automatica
     assert "USC" in [a["tipo"] for a in servizi.identifica(pls, "1234")["azioni"]]
 

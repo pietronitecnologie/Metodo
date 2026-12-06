@@ -394,17 +394,13 @@ def azioni(postazione: Postazione, s: calcolo.Stato) -> list[str]:
         if s.reparto_id:
             lista.append(f"{T.FINE_REPARTO}:{s.reparto_id}")
         return [*lista, *(f"{T.INIZIO_REPARTO}:{r.pk}" for r in reparti)]
-    # Postazione di reparto. Se lo stabilimento non ha una postazione di ingresso, si entra ed esce anche da qui.
-    ingresso_qui = not esiste_ingresso(postazione.committente_id)
-    if not s.presente:
-        # Prima timbratura della giornata direttamente in reparto: si accetta e si registra anche l'entrata
-        # (vedi ``timbra``), così il turno inizia comunque e non resta un buco nelle presenze.
-        return [T.INIZIO_REPARTO, T.ENTRATA] if ingresso_qui else [T.INIZIO_REPARTO]
-    if s.reparto_id == postazione.reparto_id:
-        lista = [T.FINE_REPARTO, T.INIZIO_MENSA, T.INIZIO_PAUSA]
-    else:
-        lista = [T.INIZIO_REPARTO, T.INIZIO_MENSA, T.INIZIO_PAUSA]
-    return [*lista, T.USCITA] if ingresso_qui else lista
+    # Postazione di un'area (reparto):
+    # - chi non è dentro entra e inizia il lavoro qui, in automatico (l'entrata si registra da sola);
+    # - chi è dentro ma in un'altra area (o in nessuna) cambia reparto: inizia il lavoro qui, in automatico;
+    # - chi è già al lavoro in quest'area sceglie: mensa, pausa o uscita.
+    if not s.presente or s.reparto_id != postazione.reparto_id:
+        return [T.INIZIO_REPARTO]
+    return [T.INIZIO_MENSA, T.INIZIO_PAUSA, T.USCITA]
 
 
 def descrivi_stato(s: calcolo.Stato) -> str:
@@ -487,10 +483,27 @@ def postazione_da_token(token: str) -> Postazione | None:
     return p
 
 
+def messaggio_timbratura(t: Timbratura) -> str:
+    ora = timezone.localtime(t.momento)
+    cosa = etichetta_timbratura(t)
+    return f"{saluto(t)} {t.lavoratore.nome}: {cosa[:1].lower()}{cosa[1:]} alle {ora:%H:%M}."
+
+
 def identifica(postazione: Postazione, codice: str) -> dict[str, Any]:
     lav = _riconosci(postazione, codice)
     s = stato(lav)
     possibili = azioni(postazione, s)
+    if not postazione.is_ingresso and len(possibili) == 1:
+        # Postazione di un'area: una sola timbratura possibile (entrata e inizio lavoro qui, cambio di reparto,
+        # rientro da mensa o pausa) si registra subito, senza chiedere.
+        t = timbra(postazione, codice, possibili[0])
+        if t.tipo == T.INIZIO_REPARTO and not s.presente:
+            messaggio = f"{saluto(t)} {lav.nome}: entrata e inizio lavoro – {t.reparto.nome} alle " + (
+                f"{timezone.localtime(t.momento):%H:%M}."
+            )
+        else:
+            messaggio = messaggio_timbratura(t)
+        return {"nome": f"{lav.nome} {lav.cognome}", "registrata": True, "messaggio": messaggio, "azioni": []}
     messaggio = "" if possibili else "Nessuna timbratura possibile adesso."
     return {
         "nome": f"{lav.nome} {lav.cognome}",
@@ -528,11 +541,16 @@ def timbra(postazione: Postazione, codice: str, tipo: str, adesso: dt.datetime |
     attuale = stato(lav, adesso)
     if tipo not in azioni(postazione, attuale):
         raise OperazioneNonConsentita("Questa timbratura non è possibile adesso: ripeti il codice.")
+    base, reparto_id = tipo_e_reparto(postazione, tipo)
+    # Stessa timbratura (anche nello stesso reparto) ripetuta entro un minuto: doppio tocco, non si registra.
     if Timbratura.objects.filter(
-        lavoratore=lav, tipo=tipo, annullata_il__isnull=True, momento__gte=adesso - dt.timedelta(seconds=DOPPIA_SECONDI)
+        lavoratore=lav,
+        tipo=base,
+        reparto_id=reparto_id,
+        annullata_il__isnull=True,
+        momento__gte=adesso - dt.timedelta(seconds=DOPPIA_SECONDI),
     ).exists():
         raise OperazioneNonConsentita("Timbratura già registrata.")
-    base, reparto_id = tipo_e_reparto(postazione, tipo)
     if base == T.INIZIO_REPARTO and not attuale.presente:
         # Chi inizia in un reparto senza aver timbrato l'entrata (stabilimento senza postazione di ingresso,
         # oppure reparto scelto all'ingresso) entra anche in azienda.

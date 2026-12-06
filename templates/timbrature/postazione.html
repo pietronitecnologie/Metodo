@@ -201,6 +201,7 @@
     occupato = false; veloci = 0;
     if (d.rete && modalitaLocale([{ codice, ms: letturaMs }])) return;
     if (!d.ok) { codice = ""; scrivi(); return esito(false, d.errore); }
+    if (d.registrata) { codice = ""; scrivi(); return esito(true, d.messaggio); }  // area: registrata subito
     $("chi").textContent = d.nome; $("stato").textContent = d.stato;
     const box = $("azioni"); box.replaceChildren();
     if (d.messaggio) { const m = document.createElement("div"); m.className = "stato"; m.textContent = d.messaggio; box.append(m); }
