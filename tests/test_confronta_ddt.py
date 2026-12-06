@@ -68,3 +68,34 @@ def test_seconda_riga_di_documento_con_il_ddt(metodo_db):
     out = StringIO()
     call_command("confronta_ddt_metodo", "--db", metodo_db, "--dal", "2024-01-01", stdout=out)
     assert "DDT con differenze: 0" in out.getvalue()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_riga_scartata_prima_si_riprova(metodo_db):
+    """Una seconda riga di documento scartata da un allineamento vecchio si riprova a quello dopo."""
+    from metodo.consegne.models import RigaConsegnata
+    from metodo.migrazione import prelievo
+
+    with psycopg.connect(metodo_db, autocommit=True) as c:
+        c.execute("""UPDATE "Prod_documentitrasporto" SET no_ddt = NULL, inviato = false WHERE id = 1""")
+        c.execute(
+            """INSERT INTO "Prod_documentitrasporto" VALUES
+            (3,'79','2024-04-20','2024-04-20','0004301','24','T1','ART-C',4.5,null,'','00040','0000001',true)"""
+        )
+    # Simula il comportamento di prima: la seconda riga viene scartata.
+    originale = prelievo.Prelievo._ddt_arrivati_dopo
+    prelievo.Prelievo._ddt_arrivati_dopo = lambda self: None
+    vecchio_blocco = prelievo.Prelievo._blocco_consegne
+
+    def blocco_senza_aggancio(self, blocco):
+        return vecchio_blocco(self, [d for d in blocco if d["id"] != 3])
+
+    prelievo.Prelievo._blocco_consegne = blocco_senza_aggancio
+    try:
+        _preleva(metodo_db)
+    finally:
+        prelievo.Prelievo._ddt_arrivati_dopo = originale
+        prelievo.Prelievo._blocco_consegne = vecchio_blocco
+    assert RigaConsegnata.objects.get().ddt is None
+    _preleva(metodo_db)  # allineamento successivo: la riga 3 si riprova e il DDT si aggancia
+    assert RigaConsegnata.objects.get().ddt.numero == "79"

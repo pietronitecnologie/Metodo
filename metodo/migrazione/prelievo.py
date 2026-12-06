@@ -857,6 +857,23 @@ class Prelievo:
                 "id_metodo", flat=True
             )
         )
+        # Righe di DDT inviati dall'anno dell'allineamento che in v3 non sono collegate a niente (scartate in un
+        # allineamento precedente, es. una seconda riga di documento con il DDT): si riprovano.
+        colonne = self.m.colonne.get("Prod_documentitrasporto", set())
+        if {"inviato", "data_ddt"} <= colonne:
+            dal = dt.date(self.anno_minimo_allinea, 1, 1)
+            inviati = [
+                r["id"]
+                for r in self.m.esegui(
+                    'SELECT id FROM "Prod_documentitrasporto" WHERE inviato AND data_ddt >= %s', (dal,), conta=False
+                )
+            ]
+            collegati = set(
+                Corrispondenza.objects.filter(tabella="Prod_documentitrasporto", id_metodo__in=inviati).values_list(
+                    "id_metodo", flat=True
+                )
+            )
+            ids += [i for i in inviati if i not in collegati]
         if ids:
             self._blocco_consegne(self.m.per_valori("Prod_documentitrasporto", "id", ids))
 
