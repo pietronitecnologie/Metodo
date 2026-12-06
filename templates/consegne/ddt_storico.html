@@ -4,8 +4,8 @@
 <h1 class="h4">DDT registrati</h1>
 <table class="table table-sm bg-white align-middle"><thead><tr><th>DDT</th>{% if committenti_utente %}<th>Cliente</th>{% endif %}<th>Data</th><th class="text-end">Righe</th><th>Registrato da</th><th>File tecnico</th><th>Invio</th><th></th></tr></thead><tbody>
 {% for d in pagina %}<tr><td>{{ d.numero }}/{{ d.anno }}</td>{% if committenti_utente %}<td>{% include "committenti/_badge.html" with c=d.committente %}</td>{% endif %}<td>{{ d.data|date:"d/m/Y" }}</td><td class="text-end">{{ d.n_righe }}</td><td>{{ d.creato_da|default:"" }}</td>
-  <td><a href="{% url 'consegne:ddt_file' d.pk %}">{{ d.file_nome }}</a></td>
-  <td>{% if d.email %}<span class="badge text-bg-{% if d.email.stato == 'INV' %}success{% elif d.email.stato == 'FAL' %}danger{% else %}warning{% endif %}">{{ d.email.get_stato_display }}</span>{% else %}<span class="badge text-bg-secondary">non inviato</span>{% endif %}</td>
+  <td>{% if d.file_nome %}<a href="{% url 'consegne:ddt_file' d.pk %}">{{ d.file_nome }}</a>{% elif d.origine == "MET" %}<span class="text-muted">dal vecchio Metodo</span>{% endif %}</td>
+  <td>{% if d.email %}<span class="badge text-bg-{% if d.email.stato == 'INV' %}success{% elif d.email.stato == 'FAL' %}danger{% else %}warning{% endif %}">{{ d.email.get_stato_display }}</span>{% elif d.origine == "MET" %}<span class="badge text-bg-light border" title="Il file tecnico l'ha inviato il vecchio Metodo">inviato da Metodo v1</span>{% else %}<span class="badge text-bg-secondary">non inviato</span>{% endif %}</td>
   <td class="text-nowrap">{% if d.emesso_da_metodo %}<a class="btn btn-sm btn-outline-primary" href="{% url 'consegne:bolla' d.pk %}" target="_blank">Stampa</a> {% endif %}{% if perms.core.ddt_reinvia %}<form method="post" action="{% url 'consegne:ddt_reinvia' d.pk %}" class="d-inline">{% csrf_token %}<button class="btn btn-sm btn-outline-secondary">Reinvia</button></form>{% endif %}</td></tr>
 {% empty %}<tr><td colspan="7" class="text-muted text-center">Nessun DDT.</td></tr>{% endfor %}
 </tbody></table>

@@ -26,3 +26,45 @@ def test_confronto_ddt_spedizione_parziale(metodo_db):
     assert "ok: in v3 con lo stesso DDT" in testo
     assert "NON importata: riga già consegnata in v3 con un'altra spedizione" in testo and "DDT 78/2024" in testo
     assert "0000001→77" in testo
+
+
+def _preleva(url):
+    call_command(
+        "preleva_da_metodo", "--db", url, "--pausa", "0", "--max-kb", "0", "--dal-anno", "2024", stdout=StringIO()
+    )
+
+
+@pytest.mark.django_db(transaction=True)
+def test_ddt_emesso_dopo_il_primo_allineamento(metodo_db):
+    from metodo.consegne.models import RigaConsegnata
+
+    with psycopg.connect(metodo_db, autocommit=True) as c:  # consegnata, DDT non ancora emesso
+        c.execute("""UPDATE "Prod_documentitrasporto" SET no_ddt = NULL, inviato = false WHERE id = 1""")
+    _preleva(metodo_db)
+    rc = RigaConsegnata.objects.get()
+    assert rc.ddt is None
+    with psycopg.connect(metodo_db, autocommit=True) as c:  # più tardi Metodo emette il DDT
+        c.execute("""UPDATE "Prod_documentitrasporto" SET no_ddt = '77', inviato = true WHERE id = 1""")
+    _preleva(metodo_db)
+    rc.refresh_from_db()
+    assert rc.ddt is not None and (rc.ddt.numero, rc.ddt.origine) == ("77", "MET")
+
+
+@pytest.mark.django_db(transaction=True)
+def test_seconda_riga_di_documento_con_il_ddt(metodo_db):
+    from metodo.consegne.models import RigaConsegnata
+
+    with psycopg.connect(metodo_db, autocommit=True) as c:
+        c.execute("""UPDATE "Prod_documentitrasporto" SET no_ddt = NULL, inviato = false WHERE id = 1""")
+    _preleva(metodo_db)
+    with psycopg.connect(metodo_db, autocommit=True) as c:  # Metodo scrive un'altra riga, con il DDT
+        c.execute(
+            """INSERT INTO "Prod_documentitrasporto" VALUES
+            (3,'79','2024-04-20','2024-04-20','0004301','24','T1','ART-C',4.5,null,'','00040','0000001',true)"""
+        )
+    _preleva(metodo_db)
+    rc = RigaConsegnata.objects.get()
+    assert rc.ddt.numero == "79"
+    out = StringIO()
+    call_command("confronta_ddt_metodo", "--db", metodo_db, "--dal", "2024-01-01", stdout=out)
+    assert "DDT con differenze: 0" in out.getvalue()

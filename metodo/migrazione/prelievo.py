@@ -39,7 +39,7 @@ from psycopg.rows import dict_row
 
 from metodo.committenti.models import predefinito_id
 from metodo.comunicazioni.models import Lato, LetturaNota, Nota, Visibilita
-from metodo.consegne.models import DDT, Consegna, RigaConsegnata
+from metodo.consegne.models import DDT, Consegna, OrigineDDT, RigaConsegnata
 from metodo.ordini.models import (
     Ordine,
     OrigineModificaScadenza,
@@ -59,6 +59,7 @@ from .importatore import (
     Importatore,
     _aware,
     _date_originali,
+    _decimale,
     _testo,
     base_divisione,
     chiave_vincente,
@@ -843,6 +844,21 @@ class Prelievo:
     # ---------------------------------------------------------------- righe consegnate e DDT
     def _passo_consegne(self) -> None:
         self._a_blocchi("consegne", "Prod_documentitrasporto", self._blocco_consegne)
+        self._ddt_arrivati_dopo()
+
+    def _ddt_arrivati_dopo(self) -> None:
+        """Righe consegnate importate quando in Metodo non avevano ancora il DDT: si rileggono (solo quelle, degli
+        ordini dall'anno dell'allineamento) e si collegano al DDT, se nel frattempo Metodo l'ha emesso."""
+        senza = RigaConsegnata.objects.filter(
+            ddt__isnull=True, chiusa_senza_ddt=False, riga__ordine__anno__gte=self.anno_minimo_allinea
+        ).values_list("pk", flat=True)
+        ids = list(
+            Corrispondenza.objects.filter(tabella="Prod_documentitrasporto", id_locale__in=list(senza)).values_list(
+                "id_metodo", flat=True
+            )
+        )
+        if ids:
+            self._blocco_consegne(self.m.per_valori("Prod_documentitrasporto", "id", ids))
 
     def _consegna_importata(self) -> Consegna:
         if self._consegna is None:
@@ -870,7 +886,9 @@ class Prelievo:
         chiave = (numero, data.year)
         if chiave not in self._ddt:
             self._ddt[chiave], creato = DDT.objects.get_or_create(
-                numero=numero, anno=data.year, defaults={"data": data, "creato_il": timezone.now()}
+                numero=numero,
+                anno=data.year,
+                defaults={"data": data, "creato_il": timezone.now(), "origine": OrigineDDT.METODO},
             )
             self.r.conteggi["DDT"] += int(creato)
         return self._ddt[chiave]
@@ -892,6 +910,8 @@ class Prelievo:
             for numero in numeri_metodo(riga.n_riga):  # le righe divise («0/3») Metodo le chiama «D0»
                 indice[(riga.ordine_id, numero, riga.articolo)].append(riga)
         usate: set[int] = set()
+        usate_rc: set[int] = set()
+        agganciate: list[tuple[int, int, bool]] = []
         nuove: list[tuple[int, RigaConsegnata]] = []
         for d in blocco:
             rc = gia_rc.get(gia.get(d["id"], 0))
@@ -914,6 +934,32 @@ class Prelievo:
                     if r.pk not in usate
                 ]
             )
+            if not candidate and ordine is not None and (ddt := self._ddt_per(d)) is not None:
+                # Metodo a volte scrive una seconda riga di documento, con il DDT, per una riga già consegnata senza
+                # DDT: è la stessa consegna, le si aggancia il DDT (stessa quantità; a parità, la più vecchia).
+                qta = _decimale(d.get("qta"))
+                senza_ddt = [
+                    r
+                    for r in RigaOrdine.objects.filter(
+                        ordine=ordine,
+                        articolo=_testo(d.get("articolo")),
+                        consegnata__isnull=False,
+                        consegnata__ddt__isnull=True,
+                    )
+                    .select_related("consegnata")
+                    .order_by("pk")
+                    if _testo(d.get("n_riga")) in numeri_metodo(r.n_riga) and r.consegnata.pk not in usate_rc
+                ]
+                stessa_qta = [r for r in senza_ddt if qta is not None and r.consegnata.qta == qta]
+                scelta = (stessa_qta or senza_ddt)[:1]
+                if scelta:
+                    rc = scelta[0].consegnata
+                    rc.ddt = ddt
+                    rc.save(update_fields=["ddt"])
+                    usate_rc.add(rc.pk)
+                    agganciate.append((d["id"], rc.pk, True))
+                    self.r.conteggi["righe consegnate senza DDT collegate al DDT di Metodo"] += 1
+                    continue
             if not candidate:
                 self.r.avviso("righe consegnate", f"documento id {d['id']}: riga d'ordine non trovata o già usata")
                 continue
@@ -933,7 +979,7 @@ class Prelievo:
             )
         RigaConsegnata.objects.bulk_create([x for _, x in nuove], batch_size=2000)
         self.r.conteggi["righe consegnate"] += len(nuove)
-        self._salva_mappe("Prod_documentitrasporto", [(i, x.pk, True) for i, x in nuove])
+        self._salva_mappe("Prod_documentitrasporto", [(i, x.pk, True) for i, x in nuove] + agganciate)
 
     # ---------------------------------------------------------------- magazzino e qualità (tabelle piccole)
     def _passo_magazzino(self) -> None:

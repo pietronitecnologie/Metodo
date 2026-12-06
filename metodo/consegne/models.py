@@ -49,6 +49,7 @@ class Consegna(models.Model):
 class OrigineDDT(models.TextChoices):
     ESTERNO = "EST", "Numero dal gestionale esterno"
     INTERNO = "DUM", "Bolla emessa da Metodo"
+    METODO = "MET", "Dal vecchio Metodo (file tecnico inviato da Metodo v1)"
 
 
 class NumerazioneBolle(models.Model):

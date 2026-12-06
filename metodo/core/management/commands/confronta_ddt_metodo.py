@@ -117,11 +117,14 @@ class Command(BaseCommand):
         presenti = {f"{x.numero}/{x.anno}": x for x in DDT.objects.filter(anno__gte=dal.year).select_related("email")}
         for numero, c in sorted(problemi.items()):
             v3 = presenti.get(numero)
-            stato_v3 = (
-                "non c'è in v3"
-                if v3 is None
-                else ("in v3, file tecnico " + (v3.email.get_stato_display() if v3.email else "non inviato da v3"))
-            )
+            if v3 is None:
+                stato_v3 = "non c'è in v3"
+            elif v3.email:
+                stato_v3 = f"in v3, file tecnico {v3.email.get_stato_display()}"
+            elif v3.origine == "MET":
+                stato_v3 = "in v3, dal vecchio Metodo (file tecnico inviato da Metodo v1)"
+            else:
+                stato_v3 = "in v3, file tecnico non inviato da v3"
             self.stdout.write(f"  DDT {numero}: {dict(c)} · {stato_v3}")
         if dettagli:
             self.stdout.write("\nDettaglio:")
