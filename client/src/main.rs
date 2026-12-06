@@ -468,9 +468,11 @@ fn main() {
                         let _ = webview.load_html(&avvio::pagina_indirizzo(&attuale, "", &percorso_conf));
                     }
                     // Modalità locale della postazione di timbratura.
-                    Some(Messaggio::TimbraLocale { codice }) if !dal_server && ml.scheda.get() == Some(scheda) => {
+                    Some(Messaggio::TimbraLocale { codice, scelta })
+                        if !dal_server && ml.scheda.get() == Some(scheda) =>
+                    {
                         if let Some(a) = &ml.archivio {
-                            let esito = a.registra(&codice, locale::adesso_ms());
+                            let esito = a.registra(&codice, locale::adesso_ms(), scelta.as_deref());
                             let json = serde_json::to_string(&esito).unwrap_or_default();
                             let _ =
                                 webview.evaluate_script(&format!("window.esitoLocale && window.esitoLocale({json})"));
@@ -508,7 +510,7 @@ fn main() {
                         if ml.entra(webview, scheda, server.as_ref(), "rete interrotta") {
                             if let Some(a) = &ml.archivio {
                                 for l in letture.iter().take(500) {
-                                    a.registra(&l.codice, l.ms);
+                                    a.registra(&l.codice, l.ms, None);
                                 }
                             }
                             // Ripresenta la pagina con il numero aggiornato delle letture in attesa.

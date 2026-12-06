@@ -135,6 +135,11 @@ Serve sul PC (o tablet) di una postazione di timbratura che può perdere il coll
    con le regole della postazione rapida (entrata se fuori, uscita se dentro, area automatica all'entrata), e il
    client cancella quelle arrivate. Un invio ripetuto non crea doppioni (id univoco).
 
+Alle postazioni d'**area** (1.0.0) valgono le stesse regole che con la rete: entrata e inizio lavoro, cambio di
+reparto e rientro da mensa o pausa si registrano subito; a chi è già al lavoro in quell'area la pagina locale
+chiede **mensa, pausa o uscita**. Il client conosce dove si trovava ognuno (area, mensa o pausa) dall'elenco
+scaricato più le letture fatte senza rete.
+
 Limiti: si riconoscono solo i lavoratori presenti nell'ultimo elenco scaricato e i codici personali impostati
 dopo l'introduzione dei codici leggibili (gli altri timbrano con il badge); l'ora è quella del PC, che deve
 essere giusta; letture più vecchie di 30 giorni non si registrano.

@@ -1363,7 +1363,7 @@ dependencies = [
 
 [[package]]
 name = "metodo-client"
-version = "0.5.0"
+version = "1.0.0"
 dependencies = [
  "arboard",
  "base64 0.22.1",

@@ -699,6 +699,9 @@ def dati_offline(postazione: Postazione, adesso: dt.datetime | None = None) -> d
                 "area": area,
                 "area_nome": aree.get(area, "") if area else "",
                 "presente": bool(s and s.presente),
+                # Dove si trova adesso: area (reparto) e se è in mensa o in pausa (per le postazioni d'area).
+                "reparto": s.reparto_id if s and s.presente else None,
+                "stato": "mensa" if s and s.in_mensa else "pausa" if s and s.in_pausa else "",
             }
         )
     return {
@@ -721,10 +724,13 @@ _ID_LOCALE_VALIDO = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVW
 
 
 def _registra_lettura_offline(
-    postazione: Postazione, lav: Lavoratore, momento: dt.datetime, area_id: Any, id_locale: str
+    postazione: Postazione, lav: Lavoratore, momento: dt.datetime, area_id: Any, id_locale: str, scelta: Any = ""
 ) -> tuple[str, str]:
-    """Rigioca una lettura fatta senza rete al momento in cui è avvenuta: stesse regole della postazione rapida
-    (una postazione «con scelta» vale come «entrata se fuori, uscita se dentro»)."""
+    """Rigioca una lettura fatta senza rete al momento in cui è avvenuta.
+
+    Ingresso: stesse regole della postazione rapida (una postazione «con scelta» vale come «entrata se fuori,
+    uscita se dentro»). Area: stesse regole della postazione con la rete (entrata, cambio reparto o rientro
+    automatici; mensa, pausa o uscita scelte dal lavoratore già al lavoro lì, in ``scelta``)."""
     ultima = (
         Timbratura.objects.filter(lavoratore=lav, annullata_il__isnull=True, momento__lte=momento)
         .order_by("-momento", "-id")
@@ -735,10 +741,15 @@ def _registra_lettura_offline(
     s = stato(lav, momento)
     nuove: list[tuple[str, Reparto | None]] = []
     if postazione.reparto_id:
-        if s.presente and s.reparto_id == postazione.reparto_id:
-            return "ripetuta", "già al lavoro in questo reparto"
-        nuove = [(T.ENTRATA, None)] if not s.presente else []
-        nuove.append((T.INIZIO_REPARTO, postazione.reparto))
+        possibili = azioni(postazione, s)
+        if len(possibili) == 1:
+            tipo = possibili[0]
+        elif str(scelta) in possibili:
+            tipo = str(scelta)
+        else:
+            return "ripetuta", "già al lavoro in questo reparto (nessuna scelta)"
+        nuove = [(T.ENTRATA, None)] if tipo == T.INIZIO_REPARTO and not s.presente else []
+        nuove.append((tipo, postazione.reparto if tipo == T.INIZIO_REPARTO else None))
     else:
         modalita = postazione.modalita
         if modalita == ModalitaPostazione.SCELTA:
@@ -786,9 +797,9 @@ def sincronizza_offline(
         except (TypeError, ValueError, OverflowError, OSError):
             esiti.append({"id": id_locale, "esito": "scartata", "messaggio": "dati non validi"})
             continue
-        validi.append((momento, id_locale, lav_id, e.get("area")))
+        validi.append((momento, id_locale, lav_id, e.get("area"), e.get("tipo") or ""))
     validi.sort(key=lambda v: v[0])
-    for momento, id_locale, lav_id, area_id in validi:
+    for momento, id_locale, lav_id, area_id, scelta in validi:
         esito = {"id": id_locale}
         if Timbratura.objects.filter(id_locale=id_locale).exists():
             esiti.append({**esito, "esito": "gia", "messaggio": "già sincronizzata"})
@@ -802,7 +813,7 @@ def sincronizza_offline(
             continue
         with transaction.atomic():
             Lavoratore.objects.select_for_update().filter(pk=lav.pk).first()
-            risultato, messaggio = _registra_lettura_offline(postazione, lav, momento, area_id, id_locale)
+            risultato, messaggio = _registra_lettura_offline(postazione, lav, momento, area_id, id_locale, scelta)
         esiti.append({**esito, "esito": risultato, "messaggio": f"{lav}: {messaggio}"})
     return esiti
 

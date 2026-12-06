@@ -59,6 +59,26 @@ pub struct LavoratoreOffline {
     pub area_nome: String,
     #[serde(default)]
     pub presente: bool,
+    /// Area (reparto) in cui risultava al lavoro e se era in mensa o in pausa («mensa», «pausa», «»).
+    #[serde(default)]
+    pub reparto: Option<i64>,
+    #[serde(default)]
+    pub stato: String,
+}
+
+/// Una timbratura tra cui scegliere (postazione d'area, lavoratore già al lavoro lì: mensa, pausa, uscita).
+#[derive(Debug, Serialize, PartialEq, Clone)]
+pub struct Scelta {
+    pub tipo: String,
+    pub etichetta: String,
+}
+
+/// Dove si trova il lavoratore secondo i dati della postazione e le letture fatte senza rete.
+#[derive(Debug, Default, PartialEq)]
+struct StatoLocale {
+    presente: bool,
+    reparto: Option<i64>,
+    sospeso: Option<String>, // «IME» (mensa) o «IPA» (pausa)
 }
 
 /// Esito di una lettura in modalità locale (va alla pagina locale come JSON).
@@ -71,6 +91,9 @@ pub struct Esito {
     pub momento_ms: i64,
     pub errore: String,
     pub in_sospeso: i64,
+    /// Con esito «scelta»: le timbrature tra cui il lavoratore deve scegliere.
+    #[serde(default)]
+    pub scelte: Vec<Scelta>,
 }
 
 /// Lettura salvata da inviare a Metodo (formato di `/timbrature/p/<token>/sincronizza/`).
@@ -80,6 +103,8 @@ pub struct Lettura {
     pub lavoratore: i64,
     pub momento_ms: i64,
     pub area: Option<i64>,
+    /// Timbratura vista dal client (per le postazioni d'area anche la scelta: mensa, pausa, uscita).
+    pub tipo: String,
 }
 
 pub fn adesso_ms() -> i64 {
@@ -157,13 +182,20 @@ impl Archivio {
 
     /// Letture da inviare alla pagina `url` della postazione.
     pub fn letture(&self, url: &str) -> Vec<Lettura> {
-        let Ok(mut q) =
-            self.db.prepare("SELECT id, lavoratore, momento_ms, area FROM letture WHERE url = ?1 ORDER BY momento_ms")
+        let Ok(mut q) = self
+            .db
+            .prepare("SELECT id, lavoratore, momento_ms, area, tipo FROM letture WHERE url = ?1 ORDER BY momento_ms")
         else {
             return Vec::new();
         };
         q.query_map([url], |r| {
-            Ok(Lettura { id: r.get(0)?, lavoratore: r.get(1)?, momento_ms: r.get(2)?, area: r.get(3)? })
+            Ok(Lettura {
+                id: r.get(0)?,
+                lavoratore: r.get(1)?,
+                momento_ms: r.get(2)?,
+                area: r.get(3)?,
+                tipo: r.get(4)?,
+            })
         })
         .map(|righe| righe.flatten().collect())
         .unwrap_or_default()
@@ -174,8 +206,43 @@ impl Archivio {
         ids.iter().filter_map(|id| self.db.execute("DELETE FROM letture WHERE id = ?1", [id]).ok()).sum()
     }
 
+    /// Stato del lavoratore: quello dei dati della postazione, più le letture fatte senza rete dopo.
+    fn stato(&self, dati: &DatiOffline, lav: &LavoratoreOffline) -> (StatoLocale, Option<(i64, String)>) {
+        let mut st = StatoLocale {
+            presente: lav.presente,
+            reparto: lav.reparto,
+            sospeso: match lav.stato.as_str() {
+                "mensa" => Some("IME".into()),
+                "pausa" => Some("IPA".into()),
+                _ => None,
+            },
+        };
+        let mut ultima = None;
+        if let Ok(mut q) = self.db.prepare(
+            "SELECT momento_ms, tipo, area FROM letture WHERE lavoratore = ?1 AND momento_ms > ?2 ORDER BY momento_ms",
+        ) {
+            let righe = q.query_map(params![lav.id, dati.generato_ms], |r| {
+                Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, Option<i64>>(2)?))
+            });
+            for (m, tipo, area) in righe.into_iter().flatten().flatten() {
+                match tipo.as_str() {
+                    "ENT" => st = StatoLocale { presente: true, reparto: area, sospeso: None },
+                    "IRP" => st = StatoLocale { presente: true, reparto: area, sospeso: None },
+                    "USC" => st = StatoLocale::default(),
+                    "IME" | "IPA" => st.sospeso = Some(tipo.clone()),
+                    "FME" | "FPA" => st.sospeso = None,
+                    _ => {}
+                }
+                ultima = Some((m, tipo));
+            }
+        }
+        (st, ultima)
+    }
+
     /// Riconosce il lavoratore dal codice letto e salva la lettura (id, ora, area) nel database locale.
-    pub fn registra(&self, codice: &str, momento_ms: i64) -> Esito {
+    /// Alla postazione di un'area, chi è già al lavoro lì sceglie mensa, pausa o uscita: senza ``scelta`` si
+    /// risponde con esito «scelta» e l'elenco; la pagina rimanda lo stesso codice con la scelta fatta.
+    pub fn registra(&self, codice: &str, momento_ms: i64, scelta: Option<&str>) -> Esito {
         let errore = |testo: &str| Esito {
             ok: false,
             esito: "errore".into(),
@@ -184,6 +251,7 @@ impl Archivio {
             momento_ms,
             errore: testo.into(),
             in_sospeso: self.in_sospeso(),
+            scelte: Vec::new(),
         };
         let Some((url, dati)) = self.postazione() else {
             return errore("Questa postazione non ha ancora i dati per timbrare senza rete.");
@@ -196,19 +264,9 @@ impl Archivio {
         let Some(lav) = dati.lavoratori.iter().find(|l| l.codici.iter().any(|c| cercate.contains(c))) else {
             return errore("Codice non riconosciuto.");
         };
-        // Stato del lavoratore: quello noto all'ultimo aggiornamento dei dati, più le letture locali successive.
-        let ultima: Option<(i64, String)> = self
-            .db
-            .query_row(
-                "SELECT momento_ms, tipo FROM letture WHERE lavoratore = ?1 AND momento_ms > ?2
-                 ORDER BY momento_ms DESC LIMIT 1",
-                params![lav.id, dati.generato_ms],
-                |r| Ok((r.get(0)?, r.get(1)?)),
-            )
-            .optional()
-            .ok()
-            .flatten();
-        if let Some((m, tipo)) = &ultima
+        let (st, ultima) = self.stato(&dati, lav);
+        if scelta.is_none()
+            && let Some((m, tipo)) = &ultima
             && (momento_ms - m).abs() < dati.postazione.ripetizione_secondi * 1000
         {
             return Esito {
@@ -219,13 +277,39 @@ impl Archivio {
                 momento_ms: *m,
                 errore: String::new(),
                 in_sospeso: self.in_sospeso(),
+                scelte: Vec::new(),
             };
         }
-        let presente = ultima.as_ref().map(|(_, t)| t != "USC").unwrap_or(lav.presente);
-        let (tipo, area) = if let Some(reparto) = dati.postazione.reparto {
-            ("IRP", Some(reparto))
+        let fine_sospensione = |s: &str| if s == "IME" { "FME" } else { "FPA" };
+        let (tipo, area): (&str, Option<i64>) = if let Some(reparto) = dati.postazione.reparto {
+            if let Some(sosp) = &st.sospeso {
+                (fine_sospensione(sosp), None) // rientro da mensa o pausa
+            } else if !st.presente || st.reparto != Some(reparto) {
+                ("IRP", Some(reparto)) // entrata e inizio lavoro qui, o cambio di reparto
+            } else {
+                match scelta {
+                    Some(t @ ("IME" | "IPA" | "USC")) => (t, None),
+                    _ => {
+                        return Esito {
+                            ok: true,
+                            esito: "scelta".into(),
+                            nome: lav.nome.clone(),
+                            etichetta: format!("al lavoro in {}", dati.postazione.reparto_nome),
+                            momento_ms,
+                            errore: String::new(),
+                            in_sospeso: self.in_sospeso(),
+                            scelte: [("IME", "Inizio mensa"), ("IPA", "Inizio pausa"), ("USC", "Uscita")]
+                                .into_iter()
+                                .map(|(t, e)| Scelta { tipo: t.into(), etichetta: e.into() })
+                                .collect(),
+                        };
+                    }
+                }
+            }
+        } else if let Some(sosp) = &st.sospeso {
+            (fine_sospensione(sosp), None)
         } else {
-            match (dati.postazione.modalita.as_str(), presente) {
+            match (dati.postazione.modalita.as_str(), st.presente) {
                 ("USC", false) => return errore(&format!("{}: qui non puoi uscire, non risulti entrato.", lav.nome)),
                 ("ENT", true) => return errore(&format!("{}: qui non puoi entrare, risulti già dentro.", lav.nome)),
                 (_, true) => ("USC", None),
@@ -243,10 +327,11 @@ impl Archivio {
             ok: true,
             esito: "fatta".into(),
             nome: lav.nome.clone(),
-            etichetta: etichetta(tipo, &dati, lav, presente),
+            etichetta: etichetta(tipo, &dati, lav, st.presente),
             momento_ms,
             errore: String::new(),
             in_sospeso: self.in_sospeso(),
+            scelte: Vec::new(),
         }
     }
 }
@@ -254,6 +339,10 @@ impl Archivio {
 fn etichetta(tipo: &str, dati: &DatiOffline, lav: &LavoratoreOffline, presente: bool) -> String {
     match tipo {
         "USC" => "Uscita".into(),
+        "IME" => "Inizio mensa".into(),
+        "IPA" => "Inizio pausa".into(),
+        "FME" => "Fine mensa".into(),
+        "FPA" => "Fine pausa".into(),
         "IRP" if presente => format!("Inizio lavoro – {}", dati.postazione.reparto_nome),
         "IRP" => format!("Entrata e inizio lavoro – {}", dati.postazione.reparto_nome),
         _ if lav.area.is_some() && !lav.area_nome.is_empty() => format!("Entrata e inizio lavoro – {}", lav.area_nome),
@@ -341,6 +430,9 @@ const PAGINA: &str = r##"<!doctype html><html lang="it"><head><meta charset="utf
   .avviso .nome { font-size:26px; font-weight:700; } .avviso .testo { color:var(--tenue); font-size:18px; margin-top:4px; }
   .avviso.ok { border-color: var(--ok); } .avviso.ok .nome { color: var(--ok); }
   .avviso.ripetuta { border-color: var(--giallo); } .avviso.errore { border-color: var(--errore); } .avviso.errore .nome { color: var(--errore); }
+  .scelte { display:flex; gap:10px; justify-content:center; flex-wrap:wrap; margin-top:10px; }
+  .scelte button { font-size:22px; padding:14px 22px; border-radius:10px; border:1px solid var(--accento); background:#fff; color:var(--accento); cursor:pointer; }
+  .scelte button:last-child { background: var(--accento); color:#fff; }
   .nota { color: var(--tenue); font-size: 14px; text-align:center; }
   .nota button { font: inherit; color: var(--accento); background: none; border: 0; text-decoration: underline; cursor: pointer; }
   ol { list-style:none; padding:0; margin:0; } li { display:flex; gap:12px; padding:6px 0; border-bottom:1px solid #eef1f4; }
@@ -359,7 +451,8 @@ const PAGINA: &str = r##"<!doctype html><html lang="it"><head><meta charset="utf
       <button data-c="1">⌫</button><button data-n="0">0</button><button class="ok" data-ok="1">OK</button>
     </div></section>
   <section class="avviso" id="avviso"><div class="nome" id="avviso-nome">Pronta</div>
-    <div class="testo" id="avviso-testo">Le timbrature si salvano su questo PC e arrivano a Metodo appena torna la rete.</div></section>
+    <div class="testo" id="avviso-testo">Le timbrature si salvano su questo PC e arrivano a Metodo appena torna la rete.</div>
+    <div class="scelte" id="scelte"></div></section>
   <section class="pannello"><ol id="ultime"></ol></section>
   <p class="nota"><span id="sospeso">{{IN_SOSPESO}}</span> timbrature in attesa di invio · elenco lavoratori del
     <span id="aggiornato"></span> · {{MOTIVO}} · <button type="button" id="riprova">Riprova il collegamento</button></p>
@@ -381,8 +474,21 @@ const PAGINA: &str = r##"<!doctype html><html lang="it"><head><meta charset="utf
     note.forEach(([f, da, d]) => { const o = audio.createOscillator(), g = audio.createGain(); o.frequency.value = f; g.gain.value = .15;
       o.connect(g).connect(audio.destination); o.start(audio.currentTime + da); o.stop(audio.currentTime + da + d); });
   } catch (e) {} };
-  const conferma = () => { clearTimeout(timer); if (codice.length >= 4) invia({ tipo: "timbra_locale", codice }); codice = ""; veloci = 0; scrivi(); };
+  let inAttesa = "", timerScelta = null;  // codice di chi deve scegliere mensa, pausa o uscita
+  const conferma = () => { clearTimeout(timer); if (codice.length >= 4) { inAttesa = codice; invia({ tipo: "timbra_locale", codice }); } codice = ""; veloci = 0; scrivi(); };
+  const scegli = (tipo) => { clearTimeout(timerScelta); if (inAttesa) invia({ tipo: "timbra_locale", codice: inAttesa, scelta: tipo }); inAttesa = ""; };
   window.esitoLocale = (d) => {
+    $("scelte").replaceChildren();
+    if (d.esito === "scelta") {
+      $("avviso").className = "avviso"; $("avviso-nome").textContent = `${d.nome} — ${d.etichetta}`;
+      $("avviso-testo").textContent = "Scegli la timbratura:";
+      d.scelte.forEach((s) => { const b = document.createElement("button"); b.type = "button"; b.textContent = s.etichetta;
+        b.addEventListener("click", () => scegli(s.tipo)); $("scelte").append(b); });
+      clearTimeout(timerScelta); timerScelta = setTimeout(() => { inAttesa = ""; $("scelte").replaceChildren();
+        $("avviso-nome").textContent = "Pronta"; $("avviso-testo").textContent = "Nessuna scelta: niente è stato registrato."; }, 20000);
+      return;
+    }
+    inAttesa = "";
     const tipo = d.ok ? (d.esito === "ripetuta" ? "ripetuta" : "ok") : "errore";
     $("avviso").className = "avviso " + tipo;
     $("avviso-nome").textContent = d.ok ? `${d.nome} — ${d.etichetta} ${ora(d.momento_ms)}` : "Timbratura non registrata";
@@ -442,6 +548,8 @@ mod test {
                     area: Some(3),
                     area_nome: "Pulsanti".into(),
                     presente: false,
+                    reparto: None,
+                    stato: String::new(),
                 },
                 LavoratoreOffline {
                     id: 8,
@@ -450,6 +558,8 @@ mod test {
                     area: None,
                     area_nome: String::new(),
                     presente: true,
+                    reparto: None,
+                    stato: String::new(),
                 },
             ],
             sale,
@@ -467,16 +577,16 @@ mod test {
     #[test]
     fn entrata_uscita_area_e_ripetizione() {
         let a = archivio("rapida");
-        assert!(!a.registra("1234", 5_000).ok); // senza dati della postazione non si timbra
+        assert!(!a.registra("1234", 5_000, None).ok); // senza dati della postazione non si timbra
         a.salva_postazione(URL, &dati("RAP", None)).unwrap();
-        let e = a.registra("1234", 10_000);
+        let e = a.registra("1234", 10_000, None);
         assert!(e.ok && e.esito == "fatta" && e.etichetta == "Entrata e inizio lavoro – Pulsanti");
-        assert_eq!(a.registra(" 1234 ", 60_000).esito, "ripetuta"); // badge letto due volte
-        let e = a.registra("dm7kq3xwa", 10_000 + 8 * 3_600_000); // badge, minuscolo: normalizzato
+        assert_eq!(a.registra(" 1234 ", 60_000, None).esito, "ripetuta"); // badge letto due volte
+        let e = a.registra("dm7kq3xwa", 10_000 + 8 * 3_600_000, None); // badge, minuscolo: normalizzato
         assert!(e.ok && e.etichetta == "Uscita" && e.in_sospeso == 2);
-        let e = a.registra("aa:bb:cc:dd", 20_000); // Anna risultava presente: esce
+        let e = a.registra("aa:bb:cc:dd", 20_000, None); // Anna risultava presente: esce
         assert_eq!(e.etichetta, "Uscita");
-        assert_eq!(a.registra("9999", 20_000).errore, "Codice non riconosciuto.");
+        assert_eq!(a.registra("9999", 20_000, None).errore, "Codice non riconosciuto.");
         let letture = a.letture(URL);
         assert_eq!(letture.len(), 3);
         assert_eq!((letture[0].lavoratore, letture[0].area), (7, Some(3)));
@@ -488,13 +598,44 @@ mod test {
     fn solo_entrata_solo_uscita_e_reparto() {
         let a = archivio("versi");
         a.salva_postazione(URL, &dati("USC", None)).unwrap();
-        assert!(a.registra("1234", 10_000).errore.contains("non puoi uscire"));
+        assert!(a.registra("1234", 10_000, None).errore.contains("non puoi uscire"));
         a.salva_postazione(URL, &dati("ENT", None)).unwrap();
-        assert!(a.registra("AABBCCDD", 10_000).errore.contains("non puoi entrare"));
+        assert!(a.registra("AABBCCDD", 10_000, None).errore.contains("non puoi entrare"));
         a.salva_postazione(URL, &dati("SCE", Some(5))).unwrap();
-        let e = a.registra("1234", 10_000);
+        let e = a.registra("1234", 10_000, None);
         assert_eq!(e.etichetta, "Entrata e inizio lavoro – Cablaggi");
         assert_eq!(a.letture(URL)[0].area, Some(5));
+    }
+
+    #[test]
+    fn area_mensa_pausa_uscita_e_cambio_reparto() {
+        let a = archivio("area");
+        let mut d = dati("SCE", Some(5));
+        a.salva_postazione(URL, &d).unwrap();
+        // Fuori: entrata e inizio lavoro qui, subito.
+        assert_eq!(a.registra("1234", 10_000, None).etichetta, "Entrata e inizio lavoro – Cablaggi");
+        // Già al lavoro qui: si sceglie (niente salvato finché non si sceglie).
+        let e = a.registra("1234", 900_000, None);
+        assert_eq!(e.esito, "scelta");
+        assert_eq!(e.scelte.iter().map(|s| s.tipo.as_str()).collect::<Vec<_>>(), ["IME", "IPA", "USC"]);
+        assert_eq!(a.in_sospeso(), 1);
+        assert_eq!(a.registra("1234", 900_000, Some("IME")).etichetta, "Inizio mensa");
+        // Dalla mensa si rientra, senza scegliere.
+        assert_eq!(a.registra("1234", 3_000_000, None).etichetta, "Fine mensa");
+        assert_eq!(a.registra("1234", 9_000_000, Some("USC")).etichetta, "Uscita");
+        let tipi: Vec<String> = a.letture(URL).into_iter().map(|l| l.tipo).collect();
+        assert_eq!(tipi, ["IRP", "IME", "FME", "USC"]);
+        // Anna risultava al lavoro in un'altra area (3): qui cambia reparto, subito.
+        d.lavoratori[1].reparto = Some(3);
+        a.salva_postazione(URL, &d).unwrap();
+        let e = a.registra("AABBCCDD", 20_000, None);
+        assert!(e.esito == "fatta" && e.etichetta == "Inizio lavoro – Cablaggi");
+        // Risultava in pausa: rientro.
+        d.lavoratori[1].stato = "pausa".into();
+        d.lavoratori[1].reparto = Some(5);
+        d.generato_ms = 30_000;
+        a.salva_postazione(URL, &d).unwrap();
+        assert_eq!(a.registra("AABBCCDD", 40_000, None).etichetta, "Fine pausa");
     }
 
     #[test]

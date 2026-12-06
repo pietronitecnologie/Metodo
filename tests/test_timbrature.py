@@ -1011,3 +1011,30 @@ def test_elimina_postazione(client, impianto, capo, caporeparto):
     assert client.get(f"/timbrature/p/{ing.token}/").status_code == 404  # il link non funziona più
     with pytest.raises(OperazioneNonConsentita):
         servizi.elimina_postazione(caporeparto, impianto["pls"].pk)
+
+
+def test_sincronizzazione_area_con_mensa_pausa_e_uscita(client, impianto, capo):
+    import json
+
+    pls, pul, mario = impianto["pls"], impianto["pulsanti"], impianto["mario"]
+    t0 = timezone.now() - dt.timedelta(hours=9)
+    ms = lambda t: int(t.timestamp() * 1000)  # noqa: E731
+    eventi = [
+        {"id": "e1", "lavoratore": mario.pk, "momento_ms": ms(t0), "area": pul.pk, "tipo": "IRP"},
+        {"id": "e2", "lavoratore": mario.pk, "momento_ms": ms(t0 + dt.timedelta(hours=4)), "tipo": "IME"},
+        {"id": "e3", "lavoratore": mario.pk, "momento_ms": ms(t0 + dt.timedelta(hours=5)), "tipo": "FME"},
+        {"id": "e4", "lavoratore": mario.pk, "momento_ms": ms(t0 + dt.timedelta(hours=8)), "tipo": "USC"},
+        # già al lavoro qui senza scelta: non si registra niente
+        {"id": "e5", "lavoratore": mario.pk, "momento_ms": ms(t0 + dt.timedelta(hours=2))},
+    ]
+    r = client.post(
+        f"/timbrature/p/{pls.token}/sincronizza/", json.dumps({"eventi": eventi}), content_type="application/json"
+    ).json()
+    esiti = {e["id"]: e["esito"] for e in r["esiti"]}
+    assert esiti == {"e1": "registrata", "e5": "ripetuta", "e2": "registrata", "e3": "registrata", "e4": "registrata"}
+    tipi = list(Timbratura.objects.filter(lavoratore=mario).values_list("tipo", flat=True))
+    assert tipi == ["ENT", "IRP", "IME", "FME", "USC"]
+    # Lo stato attuale viaggia nei dati della postazione: area e mensa/pausa.
+    servizi.timbra(pls, "1234", "IRP")
+    d = client.get(f"/timbrature/p/{pls.token}/offline/").json()
+    assert d["lavoratori"][0]["reparto"] == pul.pk and d["lavoratori"][0]["stato"] == ""

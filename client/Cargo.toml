@@ -1,6 +1,6 @@
 [package]
 name = "metodo-client"
-version = "0.5.0"
+version = "1.0.0"
 edition = "2024"
 description = "Metodo: browser desktop personalizzato (la grafica resta sul server)"
 license = "LicenseRef-Proprietario"

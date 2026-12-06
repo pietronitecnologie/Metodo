@@ -75,6 +75,9 @@ pub enum Messaggio {
     /// Solo dalla pagina locale: codice letto senza rete.
     TimbraLocale {
         codice: String,
+        /// Postazione d'area: la timbratura scelta (mensa, pausa, uscita) da chi è già al lavoro lì.
+        #[serde(default)]
+        scelta: Option<String>,
     },
 }
 

@@ -665,6 +665,8 @@ raggiungibile (rete o server fermi):
   rete · modalità locale» che fa solo la timbratura (tastierino, lettori USB di badge e tessere);
 - ogni timbratura si salva sul PC, nel database locale del client, con lavoratore, ora e area; la pagina mostra
   quante sono in attesa;
+- alla postazione di un'**area** funziona come con la rete: entrata, cambio di reparto e rientro da mensa o pausa
+  subito; a chi è già al lavoro lì chiede mensa, pausa o uscita (client 1.0.0 o successivo);
 - appena Metodo risponde (il client riprova ogni 20 secondi, o con *Riprova il collegamento*) la postazione
   torna normale e le timbrature salvate arrivano a Metodo **con l'ora in cui sono state fatte**. Nel cartellino
   risultano con origine «Postazione senza rete».
