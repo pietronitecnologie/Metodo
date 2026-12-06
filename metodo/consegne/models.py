@@ -184,6 +184,9 @@ class RigaConsegnata(models.Model):
     qta = models.DecimalField(max_digits=14, decimal_places=3)
     prezzo_unitario = models.DecimalField(max_digits=14, decimal_places=4, null=True, blank=True)
     ddt = models.ForeignKey(DDT, on_delete=models.PROTECT, null=True, blank=True, related_name="righe")
+    # Righe vecchie consegnate senza DDT in Metodo (es. dati storici del vecchio Metodo): non vanno più messe in
+    # un DDT o in una bolla e non compaiono più nelle pagine DDT e Bolle (vedi il comando chiudi_righe_senza_ddt).
+    chiusa_senza_ddt = models.BooleanField(default=False)
 
     class Meta:
         verbose_name = "riga consegnata"

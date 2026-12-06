@@ -178,3 +178,30 @@ def test_pagine_delle_bolle(client, anagrafiche, consegnate, numerazione, operat
     assert r.status_code == 302, r.content.decode()[-3000:]
     anagrafiche.refresh_from_db()
     assert (anagrafiche.provincia, anagrafiche.nazione, anagrafiche.dest_indirizzo) == ("TO", "IT", "")
+
+
+def test_righe_storiche_senza_ddt_tolte_dalle_pagine(client, anagrafiche, consegnate, operatore):
+    import datetime as dt
+    from io import StringIO
+
+    from django.core.management import call_command
+
+    from metodo.ordini.models import RigaOrdine
+
+    # Le due righe consegnate: una nel 2025, una nel 2026.
+    righe = RigaConsegnata.objects.filter(pk__in=consegnate).order_by("pk")
+    RigaOrdine.objects.filter(pk=righe[0].riga_id).update(data_consegna=dt.date(2025, 11, 30))
+    RigaOrdine.objects.filter(pk=righe[1].riga_id).update(data_consegna=dt.date(2026, 1, 15))
+    out = StringIO()
+    call_command("chiudi_righe_senza_ddt", "--prova", stdout=out)
+    assert "1 (in 1 ordini)" in out.getvalue() and servizi.righe_senza_ddt().count() == 2
+    call_command("chiudi_righe_senza_ddt", stdout=StringIO())
+    assert list(servizi.righe_senza_ddt().values_list("pk", flat=True)) == [righe[1].pk]
+    client.force_login(operatore)
+    html = client.get("/consegne/bolle/").content.decode()
+    assert html.count('name="riga"') == 1
+    # Una riga chiusa non si può mettere in un DDT nemmeno forzando il modulo.
+    with pytest.raises(OperazioneNonConsentita):
+        servizi.registra_ddt("55", OGGI, [righe[0].pk], operatore)
+    call_command("chiudi_righe_senza_ddt", "--riapri", stdout=StringIO())
+    assert servizi.righe_senza_ddt().count() == 2

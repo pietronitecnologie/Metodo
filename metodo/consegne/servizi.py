@@ -149,7 +149,7 @@ _RE_NUMERO_DDT = re.compile(r"^[A-Za-z0-9/_-]{1,20}$")
 
 def righe_senza_ddt() -> QuerySet[RigaConsegnata]:
     return (
-        RigaConsegnata.objects.filter(ddt__isnull=True)
+        RigaConsegnata.objects.filter(ddt__isnull=True, chiusa_senza_ddt=False)
         .select_related("riga__ordine", "consegna")
         .order_by("riga__ordine__serie", "riga__ordine__numero", "riga__ordine__appendice", "riga__n_riga")
     )
@@ -210,7 +210,9 @@ def crea_ddt(numero: str, data: dt.date, righe_ids: Sequence[int], utente: Any, 
         raise OperazioneNonConsentita("Seleziona almeno una riga.")
     if DDT.objects.filter(numero=numero, anno=data.year).exists():
         raise OperazioneNonConsentita(f"Il DDT {numero} del {data.year} è già registrato.")
-    righe = list(RigaConsegnata.objects.select_for_update().filter(pk__in=ids, ddt__isnull=True))
+    righe = list(
+        RigaConsegnata.objects.select_for_update().filter(pk__in=ids, ddt__isnull=True, chiusa_senza_ddt=False)
+    )
     if len(righe) != len(ids):
         raise OperazioneNonConsentita("Alcune righe sono già state assegnate a un altro DDT: ricarica la pagina.")
     committenti = set(
