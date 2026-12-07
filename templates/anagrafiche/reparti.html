@@ -6,15 +6,16 @@
 <p class="small text-muted mb-2">Per ogni reparto gli <b>articoli</b> assegnati (anagrafica, di tutti i clienti) e gli <b>ordini</b>
 assegnati{% if committente_corrente %} di {{ committente_corrente.nome }}{% elif committenti_utente %} dei tuoi clienti{% endif %}: clicca un numero per vederli.</p>
 <div class="table-responsive"><table class="table table-hover align-middle">
-  <thead><tr><th>Codice</th><th>Nome</th><th class="text-end">Capacità settimanale (h)</th><th>Gruppo report</th><th class="text-end">Articoli</th><th class="text-end">Ordini aperti</th><th class="text-end">Ordini totali</th><th>Stato</th><th></th></tr></thead>
+  <thead><tr><th>Codice</th><th>Nome</th><th class="text-end">Capacità settimanale (h)</th><th>Gruppo report</th><th class="text-end">Articoli</th><th class="text-end">Ordini aperti</th><th class="text-end">Ordini totali</th><th title="Compare come area in Timbrature → In impianto ora">Area</th><th>Stato</th><th></th></tr></thead>
   <tbody>{% for r in reparti %}<tr class="{% if not r.attivo %}text-muted{% endif %}">
     <td><a href="{% url 'reparti:modifica' r.pk %}">{{ r.codice }}</a></td><td>{{ r.nome }}</td>
     <td class="text-end">{{ r.soglia_ore_settimanali|default:"—" }}</td><td>{{ r.gruppo_report }}</td>
     <td class="text-end">{% if r.n_articoli and perms.core.magazzino_anagrafiche %}<a href="{% url 'magazzino:articoli' %}?reparto={{ r.pk }}" title="Articoli assegnati a {{ r.nome }}">{{ r.n_articoli }}</a>{% else %}{{ r.n_articoli|default:"—" }}{% endif %}</td>
     <td class="text-end">{% if r.n_ordini_aperti and perms.core.ordini_vedere %}<a href="{% url 'ordini:lista' %}?reparto={{ r.pk }}&amp;aperti=on" title="Ordini aperti di {{ r.nome }}">{{ r.n_ordini_aperti }}</a>{% else %}{{ r.n_ordini_aperti|default:"—" }}{% endif %}</td>
     <td class="text-end">{% if r.n_ordini and perms.core.ordini_vedere %}<a href="{% url 'ordini:lista' %}?reparto={{ r.pk }}" title="Tutti gli ordini di {{ r.nome }}">{{ r.n_ordini }}</a>{% else %}{{ r.n_ordini|default:"—" }}{% endif %}</td>
+    <td>{% if r.area_impianto %}<span class="badge text-bg-primary" title="Area in «In impianto ora»">sì</span>{% else %}<span class="text-muted">no</span>{% endif %}</td>
     <td>{% if r.attivo %}<span class="badge text-bg-success">attivo</span>{% else %}<span class="badge text-bg-secondary">disattivato</span>{% endif %}</td>
     <td class="text-end"><a class="btn btn-sm btn-outline-danger" href="{% url 'reparti:elimina' r.pk %}">Elimina</a></td></tr>
-  {% empty %}<tr><td colspan="9" class="text-center text-muted py-4">Nessun reparto.</td></tr>{% endfor %}</tbody>
+  {% empty %}<tr><td colspan="10" class="text-center text-muted py-4">Nessun reparto.</td></tr>{% endfor %}</tbody>
 </table></div>
 {% endblock %}

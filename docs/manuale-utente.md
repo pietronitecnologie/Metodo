@@ -693,6 +693,12 @@ Si registra una timbratura *inserita a mano* con il nome di chi l'ha fatto: le o
 nuova area. Se lo spostamento non è possibile, la carta torna dov'era con il motivo. Per spostare molti
 lavoratori insieme c'è, sotto, l'**Elenco con selezione multipla**.
 
+Compaiono solo i reparti segnati come **area** (Anagrafiche → Reparti → *Area in «In impianto ora»*, di base sì):
+toglilo ai reparti che non sono zone di lavoro. Un reparto non segnato compare solo se qualcuno risulta lì in quel
+momento. La colonna **Fai uscire** registra l'uscita di chi è andato via senza timbrare (chiede l'ora, di base
+adesso); lo stesso si fa dall'elenco a selezione multipla e, nel cartellino, con *Fai uscire* nella riga di chi
+risulta presente.
+
 Le aree vanno a capo su più righe e ognuna si **comprime** con un clic sul titolo (*Espandi tutte*, *Comprimi
 tutte*, *Comprimi le vuote*; la scelta resta sul browser). Si può trascinare un lavoratore anche su un'area
 compressa. Se un lavoratore entrato **non era ancora mai stato in un'area** nel turno, l'area assegnata a mano

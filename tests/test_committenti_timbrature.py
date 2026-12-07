@@ -144,7 +144,11 @@ def test_tavola_dei_presenti_e_trascinamento(client, due, amministratore, operat
     tavole = {t["cliente"].codice: t for t in r.context["tavole"]}
     assert set(tavole) == {due["dmg"].codice, "ABB"}
     colonne_abb = [c["titolo"] for c in tavole["ABB"]["colonne"]]
-    assert colonne_abb[0] == "Senza area" and "Cablaggi ABB" in colonne_abb and colonne_abb[-1] == "Mensa e pausa"
+    assert (
+        colonne_abb[0] == "Senza area"
+        and "Cablaggi ABB" in colonne_abb
+        and colonne_abb[-2:] == ["Mensa e pausa", "Fai uscire"]
+    )
     assert "Cablaggi ABB" not in [c["titolo"] for c in tavole[due["dmg"].codice]["colonne"]]  # aree per cliente
     assert [x.lavoratore for x in tavole["ABB"]["colonne"][0]["presenti"]] == [due["anna"]]
     # Trascinamento: un POST per lavoratore, risposta JSON.
@@ -162,3 +166,33 @@ def test_tavola_dei_presenti_e_trascinamento(client, due, amministratore, operat
     client.force_login(operatore)
     r = client.post("/timbrature/in-impianto/", {"lavoratore": due["anna"].pk, "reparto": ""}, **json_)
     assert r.status_code in (302, 403)
+
+
+def test_solo_le_aree_segnate_in_impianto_ora(client, db):
+    import datetime as dt
+
+    from django.contrib.auth.models import User
+    from django.utils import timezone
+
+    from metodo.core.models import Reparto
+    from metodo.core.permessi import applica_profilo
+    from metodo.timbrature import servizi
+
+    capo = User.objects.create_user("capo-aree")
+    applica_profilo(capo, "Amministratore")
+    capo = User.objects.get(pk=capo.pk)
+    pul = Reparto.objects.create(codice="PLS", nome="Pulsanti")
+    uff = Reparto.objects.create(codice="UFF", nome="Uffici", area_impianto=False)
+    ing = servizi.salva_postazione(capo, None, "Ingresso", None, True)
+    lav = servizi.salva_lavoratore(capo, None, {"nome": "Anna", "cognome": "Bianchi", "matricola": "A1"})
+    servizi.imposta_codice(capo, lav.pk, "5555")
+    servizi.timbra(ing, "5555", "ENT", timezone.now() - dt.timedelta(hours=1))
+    client.force_login(capo)
+    html = client.get("/timbrature/in-impianto/").content.decode()
+    assert f'data-reparto="{pul.pk}"' in html and f'data-reparto="{uff.pk}"' not in html
+    # Chi è in un reparto non segnato resta visibile, nella sua colonna (non finisce fra i «Senza area»).
+    servizi.timbra(ing, "5555", f"IRP:{uff.pk}")
+    html = client.get("/timbrature/in-impianto/").content.decode()
+    assert f'data-reparto="{uff.pk}"' in html and "Senza area: <b>0</b>" in html
+    # Il flag si vede e si cambia dalla lista dei reparti.
+    assert "Area in «In impianto ora»" in client.get("/reparti/").content.decode()

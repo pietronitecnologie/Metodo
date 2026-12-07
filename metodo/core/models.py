@@ -24,6 +24,12 @@ class Reparto(ModelloTemporale):
         "capacità settimanale (ore)", max_digits=8, decimal_places=2, null=True, blank=True
     )
     attivo = models.BooleanField("attivo", default=True)
+    area_impianto = models.BooleanField(
+        "area in «In impianto ora»",
+        default=True,
+        help_text="Compare come area nella tavola di Timbrature → In impianto ora (si possono trascinarci i presenti). "
+        "Toglila per i reparti che non sono zone di lavoro (es. uffici, magazzino esterno).",
+    )
     # Metodo v3: i reparti del flusso di ogni cliente committente (vuoto = reparto di tutti).
     committenti = models.ManyToManyField(
         "committenti.Committente",

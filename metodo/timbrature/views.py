@@ -302,13 +302,13 @@ def in_impianto(request: HttpRequest) -> HttpResponse:
                 for x in presenti
             ],
         )
-    reparti = list(_aree(request))
+    reparti = list(_aree(request).filter(area_impianto=True))
     conteggio = {r.pk: 0 for r in reparti}
     senza = 0
     for x in presenti:
         if x.stato.reparto_id in conteggio and not (x.stato.in_mensa or x.stato.in_pausa):
             conteggio[x.stato.reparto_id] += 1
-        elif not (x.stato.in_mensa or x.stato.in_pausa):
+        elif not (x.stato.in_mensa or x.stato.in_pausa or x.stato.reparto_id):
             senza += 1
     return render(
         request,
@@ -330,7 +330,9 @@ def _tavole(request: HttpRequest, presenti: list[Any]) -> list[dict[str, Any]]:
     clienti = [c] if c is not None else list(committenti.accessibili(request.user))
     tavole = []
     for cliente in clienti:
-        aree = list(servizi.reparti_del(cliente.pk))
+        # Solo i reparti segnati come area di «In impianto ora»; un reparto non segnato compare solo se qualcuno
+        # risulta lì adesso (per non perderlo di vista).
+        aree = list(servizi.reparti_del(cliente.pk).filter(area_impianto=True))
         suoi = [x for x in presenti if x.lavoratore.committente_id == cliente.pk]
         # Un'area dove qualcuno risulta ma che non è (più) del cliente: compare lo stesso, per non perderlo.
         altre = {x.stato.reparto_id for x in suoi if x.stato.reparto_id} - {r.pk for r in aree}

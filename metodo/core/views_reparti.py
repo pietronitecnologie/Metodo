@@ -16,7 +16,7 @@ from .permessi import F, richiede_permesso
 class RepartoForm(forms.ModelForm):
     class Meta:
         model = Reparto
-        fields = ["codice", "nome", "soglia_ore_settimanali", "gruppo_report", "committenti", "attivo"]
+        fields = ["codice", "nome", "soglia_ore_settimanali", "gruppo_report", "committenti", "area_impianto", "attivo"]
         widgets = {"committenti": forms.CheckboxSelectMultiple}
         help_texts = {
             "soglia_ore_settimanali": "Ore di lavoro disponibili in una settimana: base della pianificazione.",
