@@ -1038,3 +1038,40 @@ def test_sincronizzazione_area_con_mensa_pausa_e_uscita(client, impianto, capo):
     servizi.timbra(pls, "1234", "IRP")
     d = client.get(f"/timbrature/p/{pls.token}/offline/").json()
     assert d["lavoratori"][0]["reparto"] == pul.pk and d["lavoratori"][0]["stato"] == ""
+
+
+def test_fai_uscire_da_in_impianto_e_cartellino(client, impianto, capo, operatore):
+    import json
+
+    mario = impianto["mario"]
+    luigi = servizi.salva_lavoratore(capo, None, {"nome": "Luigi", "cognome": "Verdi", "matricola": "M2"})
+    servizi.imposta_codice(capo, luigi.pk, "4321")
+    t0 = timezone.now() - dt.timedelta(hours=3)
+    servizi.timbra(impianto["ingresso"], "1234", "ENT", t0)
+    servizi.timbra(impianto["ingresso"], "4321", "ENT", t0)
+    client.force_login(capo)
+    html = client.get("/timbrature/in-impianto/").content.decode()
+    assert "Fai uscire" in html and 'data-reparto="uscita"' in html
+    # Trascinamento sulla colonna «Fai uscire» (JSON) con l'ora.
+    ora = timezone.localtime(timezone.now() - dt.timedelta(minutes=30)).strftime("%H:%M")
+    r = client.post(
+        "/timbrature/in-impianto/",
+        {"lavoratore": mario.pk, "reparto": "uscita", "ora": ora},
+        HTTP_ACCEPT="application/json",
+    )
+    assert json.loads(r.content)["uscita"] and not servizi.stato(mario).presente
+    u = Timbratura.objects.get(lavoratore=mario, tipo="USC")
+    assert u.origine == "MAN" and u.creata_da == capo and timezone.localtime(u.momento).strftime("%H:%M") == ora
+    # Uscita nel futuro: no.
+    with pytest.raises(OperazioneNonConsentita, match="futuro"):
+        servizi.fai_uscire(capo, [luigi.pk], timezone.now() + dt.timedelta(hours=1))
+    # Dal cartellino (HTMX): ora scritta nella riga.
+    giorno = timezone.localdate()
+    riga = {"lavoratore": luigi.pk, "giorno": giorno.isoformat(), "vista": "lavoratore", "azione": "fai_uscire"}
+    adesso = timezone.localtime().strftime("%H:%M")
+    html = client.post("/timbrature/cartellino/", {**riga, "ora_uscita": adesso}, HTTP_HX_REQUEST="true").content
+    assert not servizi.stato(luigi).presente and b"Fai uscire" not in html
+    # Chi non è dentro: niente.
+    assert servizi.fai_uscire(capo, [luigi.pk]) == 0
+    with pytest.raises(OperazioneNonConsentita):
+        servizi.fai_uscire(operatore, [mario.pk])

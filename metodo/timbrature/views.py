@@ -246,6 +246,26 @@ def in_impianto(request: HttpRequest) -> HttpResponse:
             return redirect("timbrature:in_impianto")
         ids = [int(x) for x in p.getlist("lavoratore") if x.isdigit()]
         dove = p.get("reparto", "")
+        if dove == "uscita":
+            try:
+                committenti.controlla_ids(request, Lavoratore.objects.all(), ids)
+                ora = _ora(p.get("ora"))
+                momento = timezone.make_aware(dt.datetime.combine(timezone.localdate(), ora)) if ora else None
+                n = servizi.fai_uscire(request.user, ids, momento)
+            except ValueError:
+                messages.error(request, "Ora non valida.")
+                return redirect("timbrature:in_impianto")
+            except OperazioneNonConsentita as exc:
+                if vuole_json:
+                    return JsonResponse({"ok": False, "messaggio": str(exc)}, status=400)
+                messages.error(request, str(exc))
+                return redirect("timbrature:in_impianto")
+            uno = n == 1
+            testo = f"{n} lavorator{'e' if uno else 'i'} uscit{'o' if uno else 'i'}." if n else "Nessuno da far uscire."
+            if vuole_json:
+                return JsonResponse({"ok": True, "spostati": n, "uscita": True, "messaggio": testo})
+            (messages.success if n else messages.info)(request, testo)
+            return redirect("timbrature:in_impianto")
         try:
             committenti.controlla_ids(request, Lavoratore.objects.all(), ids)
             n = servizi.assegna_area(request.user, ids, int(dove) if dove.isdigit() else None)
@@ -318,13 +338,15 @@ def _tavole(request: HttpRequest, presenti: list[Any]) -> list[dict[str, Any]]:
         colonne = [{"chiave": "nessuno", "titolo": "Senza area", "reparto": None, "presenti": []}]
         colonne += [{"chiave": str(r.pk), "titolo": r.nome, "reparto": r, "presenti": []} for r in aree]
         pausa = {"chiave": "pausa", "titolo": "Mensa e pausa", "reparto": None, "presenti": [], "fissa": True}
+        # Trascinandoci un lavoratore si registra la sua uscita (chi ha dimenticato di timbrare).
+        uscita = {"chiave": "uscita", "titolo": "Fai uscire", "reparto": None, "presenti": [], "uscita": True}
         per_chiave = {col["chiave"]: col for col in colonne}
         for x in suoi:
             if x.stato.in_mensa or x.stato.in_pausa:
                 pausa["presenti"].append(x)
             else:
                 per_chiave[str(x.stato.reparto_id) if x.stato.reparto_id else "nessuno"]["presenti"].append(x)
-        tavole.append({"cliente": cliente, "colonne": [*colonne, pausa], "n": len(suoi)})
+        tavole.append({"cliente": cliente, "colonne": [*colonne, pausa, uscita], "n": len(suoi)})
     return tavole
 
 
@@ -830,6 +852,16 @@ def _cartellino_post(request: HttpRequest) -> HttpResponse:
         match p.get("azione") or p.get("op"):
             case "orari":
                 servizi.salva_orari(request.user, lavoratore_id, giorno, _ora(p.get("entrata")), _ora(p.get("uscita")))
+            case "fai_uscire":
+                ora = _ora(p.get("ora_uscita"))
+                if ora is None:
+                    raise OperazioneNonConsentita("Indica l'ora dell'uscita.")
+                g = servizi.giornata(lavoratore_id, giorno)
+                momento = timezone.make_aware(dt.datetime.combine(giorno, ora))
+                if g.entrata and momento < g.entrata:  # turno di notte: l'uscita è il giorno dopo
+                    momento += dt.timedelta(days=1)
+                if not servizi.fai_uscire(request.user, [lavoratore_id], momento):
+                    raise OperazioneNonConsentita("A quell'ora non risulta dentro.")
             case "giustifica":
                 servizi.aggiungi_giustificativo(
                     request.user, lavoratore_id, giorno, int(p.get("causale") or 0), p.get("ore", ""), p.get("nota", "")

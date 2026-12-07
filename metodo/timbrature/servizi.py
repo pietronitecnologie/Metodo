@@ -952,6 +952,40 @@ def timbratura_manuale(
 
 
 @transaction.atomic
+def fai_uscire(utente: Any, lavoratore_ids: Sequence[int], momento: dt.datetime | None = None, nota: str = "") -> int:
+    """Timbratura di uscita inserita a mano per chi risulta ancora dentro (uscita dimenticata).
+
+    ``momento``: l'ora dell'uscita (di base adesso; non nel futuro né prima dell'ultima timbratura). Chi a quell'ora
+    non risulta dentro non viene toccato. Resta traccia di chi l'ha inserita. Restituisce quanti sono usciti."""
+    _richiedi(utente, F.TIMBRATURE_GESTIRE)
+    adesso = timezone.now()
+    momento = momento or adesso
+    if momento > adesso + dt.timedelta(minutes=1):
+        raise OperazioneNonConsentita("L'uscita non può essere nel futuro.")
+    testo = f"uscita inserita a mano da {utente}" + (f": {nota.strip()}" if (nota or "").strip() else "")
+    fatti = 0
+    for lav in Lavoratore.objects.select_for_update().filter(pk__in=list(lavoratore_ids)):
+        if not stato(lav, momento).presente:
+            continue
+        ultima = Timbratura.objects.filter(lavoratore=lav, annullata_il__isnull=True).order_by("-momento").first()
+        if ultima is not None and ultima.momento > momento:
+            raise OperazioneNonConsentita(
+                f"{lav}: l'uscita deve essere dopo l'ultima timbratura "
+                f"({timezone.localtime(ultima.momento):%d/%m %H:%M})."
+            )
+        Timbratura.objects.create(
+            lavoratore=lav,
+            tipo=T.USCITA,
+            momento=momento,
+            origine=OrigineTimbratura.MANUALE,
+            nota=testo[:200],
+            creata_da=utente,
+        )
+        fatti += 1
+    return fatti
+
+
+@transaction.atomic
 def annulla(utente: Any, timbratura_id: int, motivo: str) -> Timbratura:
     """Le timbrature non si cancellano: si annullano con il motivo (e restano visibili)."""
     _richiedi(utente, F.TIMBRATURE_GESTIRE)

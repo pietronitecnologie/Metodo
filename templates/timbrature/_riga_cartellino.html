@@ -10,6 +10,10 @@
         title="{% if not te and g.entrata %}Nessuna timbratura di entrata: il turno inizia alle {{ g.entrata|time:'H:i' }}{% else %}Scrivi l'ora e premi Invio o Tab: si salva da sola{% endif %}">
       {% else %}{{ te.momento|time:"H:i"|default:"—" }}{% endif %}</td>
   <td>{% if g.in_corso %}<span class="badge text-bg-success">presente</span>{% endif %}
+      {% if puo_gestire and g.in_corso or puo_gestire and g.manca_uscita %}<div class="d-flex gap-1 mb-1">
+        <input type="time" name="ora_uscita" class="form-control form-control-sm dm-ora" value="{% if g.in_corso %}{% now 'H:i' %}{% endif %}" aria-label="Ora dell'uscita" title="Ora dell'uscita">
+        <button type="button" class="btn btn-sm btn-outline-danger text-nowrap" hx-post="{% url 'timbrature:cartellino' %}" hx-vals='{"azione": "fai_uscire"}'
+          hx-confirm="Registrare l'uscita di {{ g.lavoratore|escapejs }}?">Fai uscire</button></div>{% endif %}
       {% if puo_gestire %}<input type="time" name="uscita" class="form-control form-control-sm dm-ora" value="{{ tu.momento|time:'H:i' }}" aria-label="Uscita del {{ g.giorno|date:'d/m' }}"
         hx-post="{% url 'timbrature:cartellino' %}" hx-trigger="change" hx-vals='{"azione": "orari"}'
         title="Un'uscita prima dell'entrata vale per il giorno dopo (turno di notte)">

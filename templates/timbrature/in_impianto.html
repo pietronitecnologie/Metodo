@@ -23,6 +23,7 @@
   .dm-colonna-corpo { padding: 8px; display: flex; flex-direction: column; gap: 6px; min-height: 40px; max-height: 50vh; overflow-y: auto;
     border-top: 1px solid var(--bs-border-color, #dee2e6); }
   .dm-colonna.dm-chiusa .dm-colonna-corpo { display: none; }
+  .dm-uscita .dm-colonna-corpo:not(:has(.dm-presente))::before { content: "Trascina qui chi è uscito senza timbrare"; }
   .dm-colonna-corpo:not(:has(.dm-presente))::before { content: "Trascina qui"; color: var(--bs-secondary-color, #6c757d); font-size: .8rem; text-align: center; padding: 4px 0; }
   .dm-fissa .dm-colonna-corpo:not(:has(.dm-presente))::before { content: "Nessuno"; }
   .dm-cliente > summary { list-style: none; cursor: pointer; } .dm-cliente > summary::-webkit-details-marker { display: none; }
@@ -30,6 +31,8 @@
   .dm-cliente:not([open]) > summary::before { transform: rotate(-90deg); }
   .dm-colonna.dm-bersaglio { outline: 3px solid var(--dm-accento, #2f74f0); outline-offset: -2px; background: #e8f0fe; }
   .dm-colonna.dm-fissa { opacity: .85; }
+  .dm-colonna.dm-uscita { border-style: dashed; border-color: var(--bs-danger, #dc3545); }
+  .dm-colonna.dm-uscita .dm-colonna-testa { color: var(--bs-danger, #dc3545); }
   .dm-presente { background: var(--bs-body-bg, #fff); border: 1px solid var(--bs-border-color, #dee2e6); border-radius: 8px;
     padding: 6px 8px; font-size: .875rem; line-height: 1.25; user-select: none; }
   .dm-presente small { color: var(--bs-secondary-color, #6c757d); display: block; }
@@ -46,7 +49,7 @@
       <button type="button" class="btn btn-sm btn-outline-secondary py-0" data-tutte="chiudi">Comprimi tutte</button>
       <button type="button" class="btn btn-sm btn-outline-secondary py-0" data-tutte="vuote">Comprimi le vuote</button></span></summary>
   <div class="dm-tavola">
-    {% for col in t.colonne %}<div class="dm-colonna{% if col.fissa %} dm-fissa{% endif %}" data-reparto="{{ col.chiave }}" data-titolo="{{ col.titolo }}"{% if col.fissa %} data-fissa="1"{% endif %}>
+    {% for col in t.colonne %}{% if col.uscita and not puo_gestire %}{% else %}<div class="dm-colonna{% if col.fissa %} dm-fissa{% endif %}{% if col.uscita %} dm-uscita{% endif %}" data-reparto="{{ col.chiave }}" data-titolo="{{ col.titolo }}"{% if col.fissa %} data-fissa="1"{% endif %}>
       <button type="button" class="dm-colonna-testa" aria-expanded="true"><svg class="dm-freccia" width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 6l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="dm-titolo" title="{{ col.titolo }}">{{ col.titolo }}</span>
         <span class="badge {% if col.chiave == 'nessuno' and col.presenti %}text-bg-warning{% else %}text-bg-light border{% endif %}" data-conta>{{ col.presenti|length }}</span></button>
       <div class="dm-colonna-corpo">
@@ -55,7 +58,7 @@
           <small>{{ x.lavoratore.matricola }}{% if x.stato.in_mensa %} · in mensa{% elif x.stato.in_pausa %} · in pausa{% endif %} · dalle {{ x.stato.dal|date:"H:i" }}</small></div>
         {% endfor %}
       </div>
-    </div>{% endfor %}
+    </div>{% endif %}{% endfor %}
   </div>
 </details>
 {% endfor %}
@@ -84,14 +87,17 @@
 </script>
 {% if puo_gestire %}<p class="small text-muted">Trascina un lavoratore in un'area (anche col dito, su tablet), anche su un'area compressa: si registra una
 timbratura «inserita a mano» con il tuo nome e le ore da adesso vanno alla nuova area; se nel turno non era ancora mai stato in
-un'area, la nuova area vale dalla sua entrata. «Senza area» lo toglie dal reparto. Da «Mensa e pausa» lo si porta direttamente in
+un'area, la nuova area vale dalla sua entrata. «Senza area» lo toglie dal reparto. «Fai uscire» registra la sua uscita (chiede l'ora: di base adesso), per chi è
+andato via senza timbrare. Da «Mensa e pausa» lo si porta direttamente in
 un'area (fine della mensa o della pausa).</p>{% endif %}
 <details class="mt-3"{% if not tavole %} open{% endif %}><summary class="mb-2">Elenco{% if puo_gestire %} con selezione multipla{% endif %}</summary>
 <form method="post">{% csrf_token %}
 {% if puo_gestire %}<div class="d-flex flex-wrap gap-2 align-items-end mb-2 sticky-top bg-body py-2">
-  <div><label class="form-label small mb-0" for="dest">Sposta i selezionati in</label>
+  <div><label class="form-label small mb-0" for="dest">Sposta i selezionati in (o falli uscire)</label>
     <select class="form-select form-select-sm" name="reparto" id="dest" required><option value="" disabled selected>Scegli l'area…</option>
-      {% for r in reparti %}<option value="{{ r.pk }}">{{ r.nome }}</option>{% endfor %}<option value="nessuno">— Nessuna area (togli dal reparto)</option></select></div>
+      {% for r in reparti %}<option value="{{ r.pk }}">{{ r.nome }}</option>{% endfor %}<option value="nessuno">— Nessuna area (togli dal reparto)</option><option value="uscita">— Fai uscire (uscita dimenticata)</option></select></div>
+  <div><label class="form-label small mb-0" for="ora-uscita">Ora dell'uscita</label>
+    <input type="time" class="form-control form-control-sm" name="ora" id="ora-uscita" title="Solo per «Fai uscire»; vuota = adesso"></div>
   <button class="btn btn-sm btn-primary">Assegna</button>
   <input type="search" class="form-control form-control-sm ms-auto" style="max-width:16rem" placeholder="Cerca nome, matricola o area" id="cerca">
 </div>{% endif %}
@@ -128,12 +134,19 @@ un'area (fine della mensa o della pausa).</p>{% endif %}
     d.style.zIndex = 3000; d.textContent = testo; document.body.append(d); setTimeout(() => d.remove(), ok ? 2500 : 6000);
   };
   const salva = async (c, da, a) => {
+    const dati = { lavoratore: c.dataset.lavoratore, reparto: a.dataset.reparto };
+    if (a.dataset.reparto === "uscita") {
+      const adesso = new Date().toTimeString().slice(0, 5);
+      const ora = prompt(`Uscita di ${c.querySelector("b").textContent}: a che ora? (HH:MM)`, adesso);
+      if (!ora) { da.querySelector(".dm-colonna-corpo").append(c); conta(da); conta(a); return; }
+      dati.ora = ora;
+    }
     c.classList.add("dm-salvataggio");
     let esito;
     try {
       const r = await fetch(location.pathname, { method: "POST", credentials: "same-origin",
         headers: { "X-CSRFToken": csrf, "Accept": "application/json" },
-        body: new URLSearchParams({ lavoratore: c.dataset.lavoratore, reparto: a.dataset.reparto }) });
+        body: new URLSearchParams(dati) });
       esito = await r.json();
     } catch (e) { esito = { ok: false, messaggio: "Errore di collegamento con il server: riprova." }; }
     c.classList.remove("dm-salvataggio");
@@ -142,6 +155,7 @@ un'area (fine della mensa o della pausa).</p>{% endif %}
       avviso(esito.ok ? `${c.querySelector("b").textContent}: nessuna modifica.` : esito.messaggio, false); return;
     }
     const nome = c.querySelector("b").textContent;
+    if (esito.uscita) { c.remove(); conta(a); avviso(`${nome}: uscita registrata.`, true); return; }
     avviso(a.dataset.reparto === "nessuno" ? `${nome}: tolto dal reparto.` : `${nome} → ${a.dataset.titolo}`, true);
     const s = c.querySelector("small"); if (s) s.textContent = s.textContent.replace(/ · in (mensa|pausa)/, "");
   };
