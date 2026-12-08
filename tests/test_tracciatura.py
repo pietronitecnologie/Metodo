@@ -253,20 +253,34 @@ def test_eliminare_campi_usati_e_modelli(client, capo, collaudo, ordine, operato
     esito = servizi.elimina_campo(capo, pezzi.pk, definitivo=True, conferma=pezzi.etichetta)
     assert esito.startswith("eliminato con 1") and not Campo.objects.filter(pk=pezzi.pk).exists()
     assert Tracciatura.objects.count() == 1  # la tracciatura resta, senza quel valore
-    # Modello con tracciature: serve il nome; poi sparisce tutto.
-    with pytest.raises(OperazioneNonConsentita, match="tracciature registrate"):
-        servizi.elimina_modello(capo, m.pk)
+    # Modello con tracciature eliminato da solo: le tracciature restano, il modello sparisce dalla configurazione.
     with pytest.raises(OperazioneNonConsentita):
         servizi.elimina_modello(operatore, m.pk)
     client.force_login(capo)
-    assert "Elimina il modello" in client.get(m.get_absolute_url()).content.decode()
-    r = client.post(m.get_absolute_url(), {"azione": "elimina_modello", "conferma": m.nome})
+    assert "tieni le tracciature" in client.get(m.get_absolute_url()).content.decode()
+    nome = m.nome
+    r = client.post(m.get_absolute_url(), {"azione": "elimina_modello"})
     assert r.status_code == 302 and r["Location"] == "/tracciatura/modelli/"
-    assert not Modello.objects.filter(pk=m.pk).exists()
-    assert not Tracciatura.objects.exists() and not Valore.objects.exists()
+    m.refresh_from_db()
+    assert m.eliminato_il and not m.attivo and m.nome.startswith(f"{nome} (eliminato il ")
+    assert Tracciatura.objects.filter(modello=m).count() == 1 and Valore.objects.filter(tracciatura__modello=m).exists()
+    assert client.get(m.get_absolute_url()).status_code == 404
+    assert f'href="{m.get_absolute_url()}"' not in client.get("/tracciatura/modelli/").content.decode()
+    assert m.nome in client.get("/tracciatura/").content.decode()  # le tracciature si vedono ancora
+    with pytest.raises(Modello.DoesNotExist):
+        servizi.elimina_modello(capo, m.pk)
+    nuovo = servizi.salva_modello(capo, None, {"nome": nome, "attivo": True})  # il nome è di nuovo libero
+    # Con le tracciature: serve il nome; poi sparisce tutto.
+    t = servizi.registra(capo, nuovo.pk, collegamenti={"ordine": ordine}, valori={})
+    with pytest.raises(OperazioneNonConsentita, match="tracciature registrate"):
+        servizi.elimina_modello(capo, nuovo.pk, con_tracciature=True)
+    r = client.post(nuovo.get_absolute_url(), {"azione": "elimina_modello", "con_tracciature": "1", "conferma": nome})
+    assert r.status_code == 302 and not Modello.objects.filter(pk=nuovo.pk).exists()
+    assert not Tracciatura.objects.filter(pk=t.pk).exists()
     # Modello senza tracciature: si elimina senza scrivere il nome.
     vuoto = servizi.salva_modello(capo, None, {"nome": "Vuoto", "attivo": True})
     assert "eliminato" in servizi.elimina_modello(capo, vuoto.pk)
+    assert not Modello.objects.filter(pk=vuoto.pk).exists()
 
 
 def test_annullamento(capo, collaudo, ordine, operatore):

@@ -80,7 +80,7 @@ def modelli_per(
 @transaction.atomic
 def salva_modello(utente: Any, modello_id: int | None, dati: Mapping[str, Any]) -> Modello:
     _richiedi(utente, F.TRACCIATURA_CONFIGURA)
-    m = Modello.objects.select_for_update().get(pk=modello_id) if modello_id else Modello()
+    m = Modello.objects.select_for_update().get(pk=modello_id, eliminato_il__isnull=True) if modello_id else Modello()
     nome = str(dati.get("nome", "")).strip()[:80]
     if not nome:
         raise OperazioneNonConsentita("Indica il nome del modello.")
@@ -166,7 +166,7 @@ def _decimale(v: Any, etichetta: str) -> Decimal | None:
 @transaction.atomic
 def salva_campo(utente: Any, modello_id: int, campo_id: int | None, dati: Mapping[str, Any]) -> Campo:
     _richiedi(utente, F.TRACCIATURA_CONFIGURA)
-    modello = Modello.objects.get(pk=modello_id)
+    modello = Modello.objects.get(pk=modello_id, eliminato_il__isnull=True)
     c = Campo.objects.select_for_update().get(pk=campo_id, modello=modello) if campo_id else Campo(modello=modello)
     etichetta = str(dati.get("etichetta", "")).strip()[:80]
     if not etichetta:
@@ -255,18 +255,31 @@ def _elimina_valori(valori: Any) -> int:
     return n
 
 
-def elimina_modello(utente: Any, modello_id: int, conferma: str = "") -> str:
-    """Elimina il modello con i suoi campi. Se ha tracciature registrate le elimina anche (con valori e file):
-    serve il nome del modello scritto in ``conferma``. Un modello solo da non usare più si disattiva."""
+def elimina_modello(utente: Any, modello_id: int, conferma: str = "", con_tracciature: bool = False) -> str:
+    """Elimina il modello. Senza tracciature registrate si cancella con i suoi campi. Con tracciature:
+    * ``con_tracciature=False``: il modello sparisce dalla configurazione e dalle scelte, ma tracciature, campi
+      e valori restano consultabili (il nome prende «(eliminato …)» e si libera per un nuovo modello);
+    * ``con_tracciature=True``: elimina anche le tracciature (valori e file), con il nome scritto in ``conferma``."""
     _richiedi(utente, F.TRACCIATURA_CONFIGURA)
-    m = Modello.objects.get(pk=modello_id)
+    m = Modello.objects.get(pk=modello_id, eliminato_il__isnull=True)
     n = m.tracciature.count()
-    if n and (conferma or "").strip() != m.nome:
+    nome = m.nome
+    if n and not con_tracciature:
+        adesso = timezone.now()
+        base = f" (eliminato il {timezone.localtime(adesso):%d/%m/%Y})"
+        nuovo, i = nome[: 80 - len(base)] + base, 1
+        while Modello.objects.filter(nome__iexact=nuovo).exclude(pk=m.pk).exists():
+            i += 1
+            suff = f"{base[:-1]} #{i})"
+            nuovo = nome[: 80 - len(suff)] + suff
+        m.nome, m.attivo, m.eliminato_il = nuovo, False, adesso
+        m.save(update_fields=["nome", "attivo", "eliminato_il"])
+        return f"Modello «{nome}» eliminato: le sue {n} tracciature restano consultabili"
+    if n and (conferma or "").strip() != nome:
         raise OperazioneNonConsentita(
             f"Il modello ha {n} tracciature registrate: per eliminarlo con tutte le tracciature scrivi il suo nome "
-            f"({m.nome}). Per non usarlo più basta disattivarlo."
+            f"({nome}). Per tenerle elimina solo il modello."
         )
-    nome = m.nome
     with transaction.atomic():
         _elimina_valori(Valore.objects.filter(tracciatura__modello=m))
         m.tracciature.all().delete()

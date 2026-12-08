@@ -598,8 +598,14 @@ l'operatore.
 Un campo già usato non cambia tipo. Si può **eliminare** (per confermare si scrive il suo nome): spariscono anche i
 valori già registrati in quel campo, le tracciature restano. Oppure si **disattiva**: non compare più nel modulo e i
 valori restano visibili nelle tracciature vecchie.
-Un modello si **elimina** in fondo alla sua pagina: se ha tracciature registrate si eliminano anche quelle, con i
-valori e i file (per confermare si scrive il nome del modello). Per non usarlo più senza perdere niente si disattiva.
+Un modello si **elimina** in fondo alla sua pagina. Se ha tracciature registrate si sceglie:
+- **Elimina il modello, tieni le tracciature**: modello e campi spariscono dalla configurazione e dalle scelte, le
+  tracciature restano consultabili ed esportabili con i loro valori (il modello vi compare come «nome (eliminato il
+  gg/mm/aaaa)»; il nome torna libero per un nuovo modello);
+- **Elimina anche le tracciature**: si cancellano anche le tracciature, con i valori e i file (per confermare si scrive
+  il nome del modello).
+
+Per sospenderlo e poterlo riprendere più avanti basta disattivarlo.
 
 ## Timbrature
 

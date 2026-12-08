@@ -3,7 +3,7 @@
 * ``Modello``: un tipo di tracciatura (es. «Collaudo pulsantiera»): i suoi campi, a cosa si collega e a quali
   codici articolo / finiti si applica.
 * ``Campo``: un dato da raccogliere, con il suo tipo (testo, intero, decimale con limiti, sì/no, scelta, data,
-  esito, foto, documento). I campi già usati non si cancellano né cambiano tipo: si disattivano.
+  esito, foto, documento). I campi già usati non cambiano tipo; si disattivano o si eliminano con i valori.
 * ``Tracciatura``: una registrazione, con i collegamenti e l'esito calcolato.
 * ``Valore``: il valore di un campo in una tracciatura, in una colonna del suo tipo (filtrabile e ordinabile).
 """
@@ -70,6 +70,8 @@ class Modello(ModelloTemporale):
         help_text="Uno per riga, anche con * (es. 18090*). Vuoto = tutti. Vale per codici articolo e codici finiti.",
     )
     attivo = models.BooleanField("attivo", default=True)
+    # Eliminato tenendo le tracciature: sparisce dalla configurazione e dalle scelte, le tracciature restano.
+    eliminato_il = models.DateTimeField("eliminato il", null=True, blank=True)
     # Metodo v3: flusso per cliente committente.
     committenti = models.ManyToManyField(
         "committenti.Committente",

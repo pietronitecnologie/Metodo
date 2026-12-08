@@ -53,12 +53,18 @@
     sel.addEventListener("change", aggiorna); aggiorna();
   });
 </script>
-<form method="post" class="card border-danger mt-3" style="max-width: 40rem"
-  onsubmit="{% if n_tracciature %}const n = prompt('Il modello «{{ m.nome|escapejs }}» verrà eliminato con i suoi campi e le sue {{ n_tracciature }} tracciature registrate (valori e file compresi). Per confermare scrivi il nome del modello:'); if (n === null) return false; this.conferma.value = n;{% else %}return confirm('Eliminare il modello «{{ m.nome|escapejs }}» e i suoi campi?');{% endif %}">{% csrf_token %}
-  <input type="hidden" name="azione" value="elimina_modello"><input type="hidden" name="conferma">
+<div class="card border-danger mt-3" style="max-width: 40rem">
   <div class="card-header text-danger">Elimina il modello</div>
-  <div class="card-body small">{% if n_tracciature %}Ha <b>{{ n_tracciature }} tracciature</b> registrate: si eliminano anche quelle, con i valori e i file.
-    Per non usarlo più senza perdere niente basta togliere <i>Attivo</i>.{% else %}Nessuna tracciatura registrata: si eliminano il modello e i suoi campi.{% endif %}
-    <div class="mt-2"><button class="btn btn-sm btn-danger">Elimina il modello…</button></div></div>
-</form>
+  <div class="card-body small">{% if n_tracciature %}Ha <b>{{ n_tracciature }} tracciature</b> registrate. Puoi eliminare solo il modello
+    e tenerle: spariscono modello e campi dalla configurazione e dalle scelte, le tracciature restano consultabili con i loro valori.
+    Oppure eliminare anche le tracciature, con i valori e i file.{% else %}Nessuna tracciatura registrata: si eliminano il modello e i suoi campi.{% endif %}
+    <div class="mt-2 d-flex flex-wrap gap-2">
+      <form method="post" onsubmit="return confirm('Eliminare il modello «{{ m.nome|escapejs }}»{% if n_tracciature %} tenendo le sue {{ n_tracciature }} tracciature{% else %} e i suoi campi{% endif %}?');">{% csrf_token %}
+        <input type="hidden" name="azione" value="elimina_modello">
+        <button class="btn btn-sm btn-danger">{% if n_tracciature %}Elimina il modello, tieni le tracciature{% else %}Elimina il modello{% endif %}</button></form>
+      {% if n_tracciature %}<form method="post" onsubmit="const n = prompt('Il modello «{{ m.nome|escapejs }}» verrà eliminato con i suoi campi e le sue {{ n_tracciature }} tracciature registrate (valori e file compresi). Per confermare scrivi il nome del modello:'); if (n === null) return false; this.conferma.value = n;">{% csrf_token %}
+        <input type="hidden" name="azione" value="elimina_modello"><input type="hidden" name="con_tracciature" value="1"><input type="hidden" name="conferma">
+        <button class="btn btn-sm btn-outline-danger">Elimina anche le tracciature…</button></form>{% endif %}
+    </div></div>
+</div>
 {% endblock %}

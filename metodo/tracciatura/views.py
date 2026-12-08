@@ -285,7 +285,7 @@ def modelli(request: HttpRequest) -> HttpResponse:
             return redirect(m)
     from django.db.models import Count, Q
 
-    qs = Modello.objects.annotate(
+    qs = Modello.objects.filter(eliminato_il__isnull=True).annotate(
         n_campi=Count("campi", filter=Q(campi__attivo=True), distinct=True),
         n_tracciature=Count("tracciature", distinct=True),
     )
@@ -294,7 +294,7 @@ def modelli(request: HttpRequest) -> HttpResponse:
 
 @richiede_permesso(F.TRACCIATURA_CONFIGURA)
 def modello(request: HttpRequest, pk: int) -> HttpResponse:
-    m = get_object_or_404(Modello, pk=pk)
+    m = get_object_or_404(Modello, pk=pk, eliminato_il__isnull=True)
     if request.method == "POST":
         p = request.POST
         azione = p.get("azione", "")
@@ -323,7 +323,9 @@ def modello(request: HttpRequest, pk: int) -> HttpResponse:
                 )
                 messages.success(request, f"Campo {esito}.")
             elif azione == "elimina_modello":
-                esito = servizi.elimina_modello(request.user, m.pk, p.get("conferma", ""))
+                esito = servizi.elimina_modello(
+                    request.user, m.pk, p.get("conferma", ""), con_tracciature=p.get("con_tracciature") == "1"
+                )
                 messages.success(request, f"{esito}.")
                 return redirect("tracciatura:modelli")
         except (KeyError, ValueError):
