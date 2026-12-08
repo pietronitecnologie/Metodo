@@ -161,3 +161,38 @@ def test_eliminazione_rifiutata_se_la_cartella_non_e_metodo(server):
     with pytest.raises(mc.Errore, match="non sembra la cartella"):
         _v1(server, "elimina")
     assert server["v1"].exists()
+
+
+def test_copia_dei_file_delle_tracciature_da_v1(tmp_path):
+    """I file delle tracciature importate (percorso «file/…» di v1) si copiano nell'archivio dei file di v3."""
+    v1 = tmp_path / "root" / "Metodo"
+    (v1 / "Metodo").mkdir(parents=True)
+    (v1 / "Metodo" / "settings.py").write_text("MEDIA_ROOT = os.path.join(BASE_DIR, 'media')\n")
+    media = v1 / "Metodo" / "media" / "file"
+    media.mkdir(parents=True)
+    (media / "foto1.jpg").write_bytes(b"JPG")
+    (tmp_path / "root" / "segreto").write_text("no")
+    m = mc.Metodo1(cartella=v1, servizio="", database="metodo", dominio="", backup=tmp_path / "b")
+    assert v1 / "Metodo" / "media" in mc.cartelle_media_v1(m)
+    estratti = {}
+
+    class Dc(_ComposeFinto):
+        def __call__(self, *argomenti, **kw):
+            super().__call__(*argomenti, **kw)
+            if "file_tracciature_mancanti" in argomenti:
+                return subprocess.CompletedProcess(argomenti, 0, "file/foto1.jpg\nfile/manca.pdf\n../segreto\n", "")
+            if "tar" in argomenti:
+                import tarfile
+
+                with tarfile.open(fileobj=kw["entrata"], mode="r:gz") as t:
+                    estratti.update({x.name: t.extractfile(x).read() for x in t.getmembers()})
+            return subprocess.CompletedProcess(argomenti, 0, "", "")
+
+    dc = Dc()
+    assert mc.copia_file_v1(dc, m) == (1, 1)
+    assert estratti == {"file/foto1.jpg": b"JPG"}
+    tar = next(a for a, _ in dc.chiamate if "tar" in a)
+    assert tar[-2:] == ("-C", "/app/media")
+    # Niente da copiare: non si apre nessun archivio.
+    dc = _ComposeFinto()
+    assert mc.copia_file_v1(dc, m) == (0, 0)

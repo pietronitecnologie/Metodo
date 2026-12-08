@@ -124,3 +124,29 @@ def test_migrazione_tracciabilita_e_qualita(metodo_db):
     [f] = Tracciatura.objects.filter(modello__nome="Foto e file dell'ordine")
     v = f.valori.get()
     assert (f.ordine, v.file.name, v.tipo_file, v.nome_file) == (o4300, "file/foto1.jpg", "image/jpeg", "foto1.jpg")
+
+
+@pytest.mark.django_db
+def test_file_degli_ordini_senza_doppioni_e_mancanti(metodo_db, settings, tmp_path):
+    from metodo.migrazione.importatore import Importatore
+    from metodo.migrazione.sorgente import connetti
+    from metodo.migrazione.tracciabilita import ImportaTracciabilita
+
+    settings.STORAGES = {**settings.STORAGES, "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"}}
+    settings.MEDIA_ROOT = str(tmp_path)
+    call_command("importa_da_metodo", "--db", metodo_db, "--applica", stdout=StringIO())
+    file_ordine = Tracciatura.objects.filter(modello__nome="Foto e file dell'ordine")
+    assert file_ordine.count() == 1
+    # Rilanciato (a ogni allineamento): i file già importati non si duplicano.
+    with connetti(metodo_db) as metodo:
+        ImportaTracciabilita(Importatore(metodo))._file()
+    assert file_ordine.count() == 1
+    # Il file non è ancora nell'archivio di v3: il comando lo elenca, finché non viene copiato.
+    out = StringIO()
+    call_command("file_tracciature_mancanti", stdout=out)
+    assert out.getvalue().split() == ["file/foto1.jpg"]
+    (tmp_path / "file").mkdir()
+    (tmp_path / "file" / "foto1.jpg").write_bytes(b"JPG")
+    out = StringIO()
+    call_command("file_tracciature_mancanti", stdout=out)
+    assert out.getvalue() == ""

@@ -60,6 +60,7 @@ Poi controlla la configurazione e, in Metodo v2, imposta chi riceve gli avvisi:
 | `sudo metodoconsole v1 backup [--nota TESTO]` / `v1 elenco` | Backup del vecchio Metodo: database (pg_dump) e applicazione (cartella con file caricati e ambiente Python), servizio e siti web |
 | `sudo metodoconsole v1 ripristina [NOME] [--solo-database\|--solo-applicazione]` | Ripristina il vecchio Metodo da un suo backup (predefinito: l'ultimo) |
 | `sudo metodoconsole v1 passa-a-v3 [--dominio D]` / `v1 torna-a-v1` | Il dominio del vecchio Metodo porta a v3 e il vecchio Metodo si ferma (oscurato); `torna-a-v1` annulla |
+| `sudo metodoconsole v1 copia-file` | Copia in v3 i file delle tracciature importate da v1 (foto e documenti degli ordini, di solito in `<cartella v1>/Metodo/media/file`) che mancano. Lo fa anche ogni `allinea v3` |
 | `sudo metodoconsole v1 elimina` | Cancella dal server applicazione e database del vecchio Metodo (dopo un backup) |
 | `metodoconsole allinea v1 [--prova] [--conferma] [--dal-anno AAAA]` | Dopo il passaggio (vale v3): riporta in Metodo v1 ordini, righe, note e storico scadenze cambiati in v3 (vedi sotto) |
 | `sudo metodoconsole allinea v3\|v1 --automatico 03:15` / `off` / `stato` | Allineamento automatico ogni giorno all'orario scelto, nel verso indicato |
@@ -235,6 +236,8 @@ sudo metodoconsole v1 passa-a-v3                          # il dominio porta a M
 Per tornare indietro: `sudo metodoconsole v1 torna-a-v1` (siti, `.env` e servizio come prima).
 Ripristinare il vecchio Metodo da un backup: `sudo metodoconsole v1 ripristina [NOME]` (database con
 `pg_restore`, applicazione in una cartella nuova: quella attuale resta accanto, rinominata).
+
+Prima di eliminarlo conviene lanciare `sudo metodoconsole v1 copia-file`, così v3 ha tutti i file delle tracciature.
 
 Quando il vecchio Metodo non serve più, `sudo metodoconsole v1 elimina`: fa un ultimo backup, poi cancella il
 servizio, il database, la cartella e i siti spenti, e spegne l'allineamento automatico e il ponte verso il suo

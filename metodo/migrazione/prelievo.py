@@ -85,6 +85,7 @@ PASSI = (
     "consegne",
     "magazzino",
     "qualita",
+    "file",
     "tracce",
     "timbrature",
     "ticket",
@@ -1012,9 +1013,18 @@ class Prelievo:
             with _date_originali(*CAMPI_DATA_ORIGINALE):
                 t._test()
                 t._controlli_qualita()
-                t._file()
 
         self._una_volta("qualita", fai)
+
+    def _passo_file(self) -> None:
+        """Foto e file degli ordini (FileOrdini): a ogni allineamento, solo quelli nuovi."""
+        from .tracciabilita import ImportaTracciabilita
+
+        if "Prod_fileordini" not in self.m.colonne:
+            return
+        with transaction.atomic():
+            ImportaTracciabilita(self.imp)._file()
+        self.scrivi("file: completato.")
 
     # ---------------------------------------------------------------- tracce (tabella molto grande)
     def _passo_tracce(self) -> None:

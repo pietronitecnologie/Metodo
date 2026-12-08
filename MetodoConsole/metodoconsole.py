@@ -38,6 +38,8 @@ import socket
 import ssl
 import subprocess
 import sys
+import tarfile
+import tempfile
 import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -1319,10 +1321,76 @@ def cmd_v1(conf: Conf, dc: Compose, a: argparse.Namespace) -> int:
         "passa-a-v3": v1_passa_a_v3,
         "torna-a-v1": v1_torna_a_v1,
         "elimina": v1_elimina,
+        "copia-file": v1_copia_file,
     }
     if a.azione not in ("stato", "elenco") and not root():
         raise Errore(f"Serve root: sudo metodoconsole v1 {a.azione}")
     return azioni[a.azione](conf, dc, a, m)
+
+
+# ------------------------------------------------------------------------------- file delle tracciature da v1
+def cartelle_media_v1(m: Metodo1) -> list[Path]:
+    """Dove il vecchio Metodo può tenere i file caricati: il MEDIA_ROOT delle sue impostazioni (se si legge),
+    poi le cartelle «media» abituali."""
+    if m.cartella is None:
+        return []
+    candidate: list[Path] = []
+    for impostazioni in sorted(m.cartella.glob("*/settings.py")):
+        testo = impostazioni.read_text(errors="replace")
+        r = re.search(r"^MEDIA_ROOT\s*=\s*(.+)$", testo, re.M)
+        parti = re.findall(r"['\"]([^'\"]+)['\"]", r.group(1)) if r else []
+        if parti:
+            base = Path(parti[0]) if parti[0].startswith("/") else m.cartella
+            candidate.append(base.joinpath(*(x for x in parti if not x.startswith("/"))))
+    candidate += [m.cartella / "media", m.cartella.parent / "media", *sorted(m.cartella.glob("*/media"))]
+    return list(dict.fromkeys(c for c in candidate if c.is_dir()))
+
+
+def copia_file_v1(dc: Compose, m: Metodo1) -> tuple[int, int]:
+    """Copia nell'archivio dei file di v3 i file delle tracciature importate da Metodo v1 che mancano
+    (foto e documenti degli ordini): v3 li chiede con il percorso che avevano in v1. → (copiati, non trovati)."""
+    r = dc("exec", "-T", "web", "python", "manage.py", "file_tracciature_mancanti", timeout=600)
+    mancanti = [
+        x.strip() for x in (r.stdout or "").splitlines() if x.strip() and not x.startswith("/") and ".." not in x
+    ]
+    if not mancanti:
+        return 0, 0
+    radici = cartelle_media_v1(m)
+    if not radici:
+        avviso(f"Non trovo la cartella dei file di Metodo v1: {len(mancanti)} file delle tracciature restano senza.")
+        return 0, len(mancanti)
+
+    def presenti(radice: Path) -> list[str]:
+        base = radice.resolve()
+        return [p for p in mancanti if (radice / p).is_file() and (radice / p).resolve().is_relative_to(base)]
+
+    radice = max(radici, key=lambda x: len(presenti(x)))
+    trovati = presenti(radice)
+    if trovati:
+        with tempfile.TemporaryFile() as f:
+            with tarfile.open(fileobj=f, mode="w:gz") as tar:
+                for p in trovati:
+                    tar.add(radice / p, arcname=p, recursive=False)
+            f.seek(0)
+            dc("exec", "-T", "web", "tar", "-xzf", "-", "-C", "/app/media", entrata=f, testo=False, timeout=3600)
+    return len(trovati), len(mancanti) - len(trovati)
+
+
+def esegui_copia_file_v1(dc: Compose, m: Metodo1) -> None:
+    passo("Copio i file delle tracciature da Metodo v1…")
+    copiati, assenti = copia_file_v1(dc, m)
+    if not copiati and not assenti:
+        info("  nessun file mancante.")
+        return
+    info(tinta(f"  {copiati} file copiati.", OK))
+    if assenti:
+        avviso(f"  {assenti} file non trovati nella cartella dei file di Metodo v1 (sono mancanti anche lì).")
+
+
+def v1_copia_file(conf: Conf, dc: Compose, a: argparse.Namespace, m: Metodo1) -> int:
+    _serve(m, "cartella")
+    esegui_copia_file_v1(dc, m)
+    return 0
 
 
 def v1_stato(conf: Conf, dc: Compose, a: argparse.Namespace, m: Metodo1) -> int:
@@ -1795,6 +1863,14 @@ def cmd_allinea(conf: Conf, dc: Compose, a: argparse.Namespace) -> int:
         if a.avvisa:
             invia_avviso(conf, dc, "Allineamento con Metodo NON riuscito", "Vedi: metodoconsole prelievo log\n")
         raise Errore("Allineamento non riuscito: metodoconsole prelievo log (rilancialo: riprende da dov'era).")
+    if verso != "v1":
+        # Le tracciature importate puntano ai file di Metodo v1: si copiano quelli che mancano in v3.
+        try:
+            m = metodo1(conf)
+            if m.cartella is not None:
+                esegui_copia_file_v1(dc, m)
+        except Exception as exc:
+            avviso(f"Copia dei file da Metodo v1 non riuscita: {exc} (rilancia: metodoconsole v1 copia-file)")
     info(tinta("Allineamento completato.", OK))
     return 0
 
@@ -2076,9 +2152,10 @@ def parser() -> argparse.ArgumentParser:
     x = sub("v1", cmd_v1, "vecchio Metodo (v1) sullo stesso server: backup, ripristino, passaggio a v3, eliminazione")
     x.add_argument(
         "azione",
-        choices=("stato", "backup", "elenco", "ripristina", "passa-a-v3", "torna-a-v1", "elimina"),
+        choices=("stato", "backup", "elenco", "ripristina", "passa-a-v3", "torna-a-v1", "elimina", "copia-file"),
         help="stato · backup · elenco · ripristina [NOME] · passa-a-v3: il dominio porta a v3 e v1 si ferma · "
-        "torna-a-v1: annulla il passaggio · elimina: cancella applicazione e database di v1",
+        "torna-a-v1: annulla il passaggio · elimina: cancella applicazione e database di v1 · "
+        "copia-file: copia in v3 i file delle tracciature (foto e documenti degli ordini) che mancano",
     )
     x.add_argument("nome", nargs="?", help="con ripristina: nome del backup (predefinito: l'ultimo)")
     x.add_argument("--nota", help="con backup: testo nel nome del backup")

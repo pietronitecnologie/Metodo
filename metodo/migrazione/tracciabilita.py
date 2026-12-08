@@ -10,8 +10,8 @@
 - ``ControlloQlta`` (una riga per check, senza test) -> **tracciatura**, raggruppando le righe della stessa
   registrazione; il modello è quello del test che contiene tutti i controlli registrati;
 - ``FileOrdini`` -> tracciature del modello «Foto e file dell'ordine». Gli ordini scritti come testo vengono
-  cercati per chiave; i file restano dove sono: va copiata la cartella ``file/`` della cartella media di
-  Metodo in MEDIA_ROOT.
+  cercati per chiave; i file restano dove sono: ``metodoconsole allinea v3`` (o ``v1 copia-file``)
+  copia i file mancanti dalla cartella media di Metodo v1 in MEDIA_ROOT.
 - ``Reclami`` e ``DisplayTest`` non vengono importati: funzioni non più usate.
 - ``WorkOrderTraccia`` non viene importato (work order delle batterie).
 """
@@ -267,7 +267,13 @@ class ImportaTracciabilita:
 
     # ------------------------------------------------------------------ file
     def _file(self) -> None:
+        """Idempotente: i file già importati (stesso ordine e stesso percorso) si saltano."""
         modello = campo = None
+        gia = set(
+            Valore.objects.filter(campo__modello__nome=dq.NOME_MODELLO_FILE)
+            .exclude(file="")
+            .values_list("tracciatura__ordine_id", "file")
+        )
         for f in self.m.righe("Prod_fileordini"):
             anno = _intero(f.get("anno"))
             ordine = None
@@ -277,6 +283,9 @@ class ImportaTracciabilita:
             if ordine is None or not nome:
                 self.r.avviso("file ordini", f"file id {f['id']} ({nome}): ordine non trovato, saltato")
                 continue
+            if (ordine.pk, nome) in gia:
+                continue
+            gia.add((ordine.pk, nome))
             if modello is None:
                 modello, campo = dq.modello_file(MODELLI)
             dq.registra_file(
