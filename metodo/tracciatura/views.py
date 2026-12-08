@@ -318,8 +318,14 @@ def modello(request: HttpRequest, pk: int) -> HttpResponse:
             elif azione in ("su", "giu"):
                 servizi.sposta_campo(request.user, int(p["campo"]), 1 if azione == "giu" else -1)
             elif azione == "elimina":
-                esito = servizi.elimina_campo(request.user, int(p["campo"]))
+                esito = servizi.elimina_campo(
+                    request.user, int(p["campo"]), p.get("definitivo") == "1", p.get("conferma", "")
+                )
                 messages.success(request, f"Campo {esito}.")
+            elif azione == "elimina_modello":
+                esito = servizi.elimina_modello(request.user, m.pk, p.get("conferma", ""))
+                messages.success(request, f"{esito}.")
+                return redirect("tracciatura:modelli")
         except (KeyError, ValueError):
             messages.error(request, "Valori non validi.")
         except (OperazioneNonConsentita, Campo.DoesNotExist) as exc:
@@ -339,5 +345,6 @@ def modello(request: HttpRequest, pk: int) -> HttpResponse:
             "tutti_committenti": Committente.objects.filter(attivo=True),
             "committenti_modello": set(m.committenti.values_list("pk", flat=True)),
             "usati": set(Valore.objects.filter(campo__modello=m).values_list("campo_id", flat=True).distinct()),
+            "n_tracciature": m.tracciature.count(),
         },
     )

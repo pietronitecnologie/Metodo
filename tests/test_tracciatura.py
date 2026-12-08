@@ -241,6 +241,34 @@ def test_campi_usati_non_cambiano_tipo_e_si_disattivano(capo, collaudo, ordine):
     assert not Campo.objects.get(pk=campi["pezzi"].pk).attivo
 
 
+def test_eliminare_campi_usati_e_modelli(client, capo, collaudo, ordine, operatore):
+    from metodo.tracciatura.models import Modello, Tracciatura, Valore
+
+    m, campi = collaudo
+    servizi.registra(capo, m.pk, collegamenti={"ordine": ordine}, valori=_v(campi, coppia="2", pezzi="5"))
+    pezzi = campi["pezzi"]
+    # Campo usato: con il nome scritto si elimina insieme ai valori registrati.
+    with pytest.raises(OperazioneNonConsentita, match="scrivi il suo nome"):
+        servizi.elimina_campo(capo, pezzi.pk, definitivo=True, conferma="altro")
+    esito = servizi.elimina_campo(capo, pezzi.pk, definitivo=True, conferma=pezzi.etichetta)
+    assert esito.startswith("eliminato con 1") and not Campo.objects.filter(pk=pezzi.pk).exists()
+    assert Tracciatura.objects.count() == 1  # la tracciatura resta, senza quel valore
+    # Modello con tracciature: serve il nome; poi sparisce tutto.
+    with pytest.raises(OperazioneNonConsentita, match="tracciature registrate"):
+        servizi.elimina_modello(capo, m.pk)
+    with pytest.raises(OperazioneNonConsentita):
+        servizi.elimina_modello(operatore, m.pk)
+    client.force_login(capo)
+    assert "Elimina il modello" in client.get(m.get_absolute_url()).content.decode()
+    r = client.post(m.get_absolute_url(), {"azione": "elimina_modello", "conferma": m.nome})
+    assert r.status_code == 302 and r["Location"] == "/tracciatura/modelli/"
+    assert not Modello.objects.filter(pk=m.pk).exists()
+    assert not Tracciatura.objects.exists() and not Valore.objects.exists()
+    # Modello senza tracciature: si elimina senza scrivere il nome.
+    vuoto = servizi.salva_modello(capo, None, {"nome": "Vuoto", "attivo": True})
+    assert "eliminato" in servizi.elimina_modello(capo, vuoto.pk)
+
+
 def test_annullamento(capo, collaudo, ordine, operatore):
     m, campi = collaudo
     t = servizi.registra(capo, m.pk, collegamenti={"ordine": ordine}, valori=_v(campi, coppia="2"))

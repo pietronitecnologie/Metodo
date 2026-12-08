@@ -34,7 +34,12 @@
           {% if not c.attivo %}<span class="badge text-bg-secondary">non attivo</span>{% endif %}
           <form method="post" class="d-flex gap-1">{% csrf_token %}<input type="hidden" name="campo" value="{{ c.pk }}">
             <button class="btn btn-sm btn-light border py-0" name="azione" value="su" title="Su">↑</button><button class="btn btn-sm btn-light border py-0" name="azione" value="giu" title="Giù">↓</button>
-            <button class="btn btn-sm btn-outline-danger" name="azione" value="elimina" onclick="return confirm('{% if c.pk in usati %}Il campo ha dei valori: verrà disattivato (i valori restano).{% else %}Eliminare il campo?{% endif %}')">{% if c.pk in usati %}Disattiva{% else %}Elimina{% endif %}</button></form></div>
+            {% if c.pk in usati %}<button class="btn btn-sm btn-link text-secondary p-0 me-2" name="azione" value="elimina" title="Il campo non compare più nel modulo; i valori registrati restano" onclick="return confirm('Disattivare il campo? I valori già registrati restano.')">Disattiva</button>{% endif %}</form>
+          {% if c.pk in usati %}<form method="post" class="d-inline" onsubmit="const n = prompt('Il campo «{{ c.etichetta|escapejs }}» verrà eliminato con TUTTI i valori già registrati nelle tracciature. Per confermare scrivi il nome del campo:'); if (n === null) return false; this.conferma.value = n;">{% csrf_token %}
+            <input type="hidden" name="azione" value="elimina"><input type="hidden" name="campo" value="{{ c.pk }}"><input type="hidden" name="definitivo" value="1"><input type="hidden" name="conferma">
+            <button class="btn btn-sm btn-outline-danger" title="Elimina il campo e i valori già registrati">Elimina</button></form>
+          {% else %}<form method="post" class="d-inline" onsubmit="return confirm('Eliminare il campo?')">{% csrf_token %}<input type="hidden" name="azione" value="elimina"><input type="hidden" name="campo" value="{{ c.pk }}">
+            <button class="btn btn-sm btn-outline-danger">Elimina</button></form>{% endif %}</div>
         <details class="mt-1"><summary class="small text-muted">Modifica</summary><div class="mt-2">{% include "tracciatura/_campo_form.html" %}</div></details>
       </li>{% empty %}<li class="list-group-item text-muted small">Nessun campo: aggiungine qui sotto.</li>{% endfor %}</ul></div>
     <div class="card"><div class="card-header">Nuovo campo</div><div class="card-body">{% include "tracciatura/_campo_form.html" with c=None %}</div></div>
@@ -48,4 +53,12 @@
     sel.addEventListener("change", aggiorna); aggiorna();
   });
 </script>
+<form method="post" class="card border-danger mt-3" style="max-width: 40rem"
+  onsubmit="{% if n_tracciature %}const n = prompt('Il modello «{{ m.nome|escapejs }}» verrà eliminato con i suoi campi e le sue {{ n_tracciature }} tracciature registrate (valori e file compresi). Per confermare scrivi il nome del modello:'); if (n === null) return false; this.conferma.value = n;{% else %}return confirm('Eliminare il modello «{{ m.nome|escapejs }}» e i suoi campi?');{% endif %}">{% csrf_token %}
+  <input type="hidden" name="azione" value="elimina_modello"><input type="hidden" name="conferma">
+  <div class="card-header text-danger">Elimina il modello</div>
+  <div class="card-body small">{% if n_tracciature %}Ha <b>{{ n_tracciature }} tracciature</b> registrate: si eliminano anche quelle, con i valori e i file.
+    Per non usarlo più senza perdere niente basta togliere <i>Attivo</i>.{% else %}Nessuna tracciatura registrata: si eliminano il modello e i suoi campi.{% endif %}
+    <div class="mt-2"><button class="btn btn-sm btn-danger">Elimina il modello…</button></div></div>
+</form>
 {% endblock %}

@@ -218,16 +218,61 @@ def sposta_campo(utente: Any, campo_id: int, verso: int) -> None:
             Campo.objects.filter(pk=x.pk).update(ordine=(n + 1) * 10)
 
 
-def elimina_campo(utente: Any, campo_id: int) -> str:
-    """Un campo mai usato si elimina; uno già usato si disattiva (i valori registrati restano)."""
+def elimina_campo(utente: Any, campo_id: int, definitivo: bool = False, conferma: str = "") -> str:
+    """Un campo mai usato si elimina; uno già usato si disattiva (i valori registrati restano), oppure, con
+    ``definitivo`` e il suo nome scritto in ``conferma``, si elimina insieme a tutti i valori registrati."""
     _richiedi(utente, F.TRACCIATURA_CONFIGURA)
     c = Campo.objects.get(pk=campo_id)
     if c.valori.exists():
-        c.attivo = False
-        c.save(update_fields=["attivo"])
-        return "disattivato"
+        if not definitivo:
+            c.attivo = False
+            c.save(update_fields=["attivo"])
+            return "disattivato"
+        if (conferma or "").strip() != c.etichetta:
+            raise OperazioneNonConsentita(f"Per eliminare il campo e i suoi valori scrivi il suo nome: {c.etichetta}")
+        with transaction.atomic():
+            n = _elimina_valori(c.valori.all())
+            c.delete()
+        return f"eliminato con {n} valori registrati"
     c.delete()
     return "eliminato"
+
+
+def _elimina_valori(valori: Any) -> int:
+    """Elimina i valori (e i loro file caricati, dopo il salvataggio)."""
+    file = [v.file.name for v in valori if v.file]
+    n = valori.count()
+    valori.delete()
+    if file:
+        from django.core.files.storage import default_storage
+
+        def togli() -> None:
+            for nome in file:
+                with contextlib.suppress(OSError):  # file già sparito
+                    default_storage.delete(nome)
+
+        transaction.on_commit(togli)
+    return n
+
+
+def elimina_modello(utente: Any, modello_id: int, conferma: str = "") -> str:
+    """Elimina il modello con i suoi campi. Se ha tracciature registrate le elimina anche (con valori e file):
+    serve il nome del modello scritto in ``conferma``. Un modello solo da non usare più si disattiva."""
+    _richiedi(utente, F.TRACCIATURA_CONFIGURA)
+    m = Modello.objects.get(pk=modello_id)
+    n = m.tracciature.count()
+    if n and (conferma or "").strip() != m.nome:
+        raise OperazioneNonConsentita(
+            f"Il modello ha {n} tracciature registrate: per eliminarlo con tutte le tracciature scrivi il suo nome "
+            f"({m.nome}). Per non usarlo più basta disattivarlo."
+        )
+    nome = m.nome
+    with transaction.atomic():
+        _elimina_valori(Valore.objects.filter(tracciatura__modello=m))
+        m.tracciature.all().delete()
+        Valore.objects.filter(campo__modello=m).delete()
+        m.delete()
+    return f"Modello «{nome}» eliminato" + (f" con {n} tracciature" if n else "")
 
 
 # -------------------------------------------------------------------------------------------- registrazione

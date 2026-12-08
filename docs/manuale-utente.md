@@ -595,8 +595,11 @@ Ogni modello ha:
 Ogni campo può essere obbligatorio e avere le sue istruzioni. **Prova il modulo** mostra il modulo come lo vedrà
 l'operatore.
 
-Un campo già usato non cambia tipo e non si elimina: si disattiva, e i valori registrati restano visibili nelle
-tracciature vecchie. Un modello non più usato si disattiva.
+Un campo già usato non cambia tipo. Si può **eliminare** (per confermare si scrive il suo nome): spariscono anche i
+valori già registrati in quel campo, le tracciature restano. Oppure si **disattiva**: non compare più nel modulo e i
+valori restano visibili nelle tracciature vecchie.
+Un modello si **elimina** in fondo alla sua pagina: se ha tracciature registrate si eliminano anche quelle, con i
+valori e i file (per confermare si scrive il nome del modello). Per non usarlo più senza perdere niente si disattiva.
 
 ## Timbrature
 
