@@ -1322,6 +1322,7 @@ def cmd_v1(conf: Conf, dc: Compose, a: argparse.Namespace) -> int:
         "torna-a-v1": v1_torna_a_v1,
         "elimina": v1_elimina,
         "copia-file": v1_copia_file,
+        "ferma": v1_ferma,
     }
     if a.azione not in ("stato", "elenco") and not root():
         raise Errore(f"Serve root: sudo metodoconsole v1 {a.azione}")
@@ -1406,6 +1407,8 @@ def v1_stato(conf: Conf, dc: Compose, a: argparse.Namespace, m: Metodo1) -> int:
     p = _passaggio(conf)
     if p:
         info(tinta(f"  il dominio è passato a Metodo v3 il {p.get('quando', '?')} (torna-a-v1 per annullare)", OK))
+        if stato == "active":
+            info(tinta("  ma il servizio del vecchio Metodo è ancora acceso: sudo metodoconsole v1 ferma", ATTENZIONE))
     elif m.dominio:
         siti = _siti_del_dominio(m.dominio)
         info(f"  siti web del dominio: {', '.join(map(str, siti)) or 'nessuno'}")
@@ -1554,6 +1557,23 @@ def v1_ripristina(conf: Conf, dc: Compose, a: argparse.Namespace, m: Metodo1) ->
     return 0
 
 
+def ferma_servizio_v1(servizio: str) -> tuple[list[str], str]:
+    """Ferma e disattiva il servizio del vecchio Metodo e i socket che lo riaccendono (gunicorn_x.socket):
+    altrimenti systemd lo riavvia alla prima richiesta. → (unità fermate, stato finale del servizio)."""
+    unita = [servizio]
+    r = esegui(["systemctl", "show", servizio, "-pTriggeredBy", "--value"], controlla=False, timeout=15)
+    unita += [u for u in (r.stdout or "").split() if u.endswith(".socket")]
+    socket = servizio.removesuffix(".service") + ".socket"
+    r = esegui(["systemctl", "list-unit-files", socket, "--no-legend"], controlla=False, timeout=15)
+    if socket not in unita and (r.stdout or "").strip().startswith(socket):
+        unita.append(socket)
+    # Prima i socket, poi il servizio.
+    for u in sorted(unita, key=lambda x: not x.endswith(".socket")):
+        esegui(["systemctl", "disable", "--now", u], controlla=False, timeout=120)
+    stato = esegui(["systemctl", "is-active", servizio], controlla=False, timeout=15).stdout.strip()
+    return unita, stato
+
+
 def v1_passa_a_v3(conf: Conf, dc: Compose, a: argparse.Namespace, m: Metodo1) -> int:
     dominio = a.dominio or m.dominio
     if not dominio:
@@ -1614,13 +1634,41 @@ def v1_passa_a_v3(conf: Conf, dc: Compose, a: argparse.Namespace, m: Metodo1) ->
         file_env.write_text(aggiungi_dominio_env(file_env.read_text(), dominio))
         passo("Riavvio di Metodo v3 con il nuovo dominio…")
         dc("up", "-d", uscita=None, timeout=600)
+    acceso = ""
     if m.servizio:
-        esegui(["systemctl", "disable", "--now", m.servizio], controlla=False, timeout=120)
+        stato["unita_fermate"], acceso = ferma_servizio_v1(m.servizio)
     (conf.cartella_stato / STATO_PASSAGGIO).write_text(json.dumps(stato, indent=2))
+    if acceso == "active":
+        avviso(f"Il servizio {m.servizio} è ancora acceso: sudo metodoconsole v1 ferma (o systemctl status).")
     info(tinta(f"{dominio} ora porta a Metodo v3; il vecchio Metodo è fermo (oscurato).", OK))
     info("  " + controlla_dns(dominio))
     info(f"  In {CONF_PREDEFINITA} metti url_pubblico = https://{dominio} nella sezione [metodo].")
     info("  Per tornare indietro: sudo metodoconsole v1 torna-a-v1")
+    return 0
+
+
+def v1_ferma(conf: Conf, dc: Compose, a: argparse.Namespace, m: Metodo1) -> int:
+    """Ferma il servizio del vecchio Metodo (e i suoi socket), anche dopo passa-a-v3."""
+    p = _passaggio(conf)
+    servizio = m.servizio or (p or {}).get("servizio", "")
+    if not servizio:
+        raise Errore("Non trovo il servizio del vecchio Metodo: indicalo in [metodo1] servizio = …")
+    if not p:
+        conferma(
+            tinta("Il dominio porta ancora al vecchio Metodo: fermandolo non risponderà più.", ATTENZIONE),
+            "FERMA",
+            a.si,
+        )
+    unita, stato = ferma_servizio_v1(servizio)
+    if p is not None:
+        p["unita_fermate"] = list(dict.fromkeys([*p.get("unita_fermate", []), *unita]))
+        (conf.cartella_stato / STATO_PASSAGGIO).write_text(json.dumps(p, indent=2))
+    if stato == "active":
+        raise Errore(
+            f"{servizio} è ancora acceso: qualcos'altro lo riavvia. "
+            f"Guarda: systemctl status {servizio} e systemctl list-dependencies --reverse {servizio}"
+        )
+    info(tinta(f"Vecchio Metodo fermo e disattivato ({', '.join(unita)}).", OK))
     return 0
 
 
@@ -1635,8 +1683,8 @@ def v1_torna_a_v1(conf: Conf, dc: Compose, a: argparse.Namespace, m: Metodo1) ->
         if Path(d["disattivato"]).exists():
             Path(d["disattivato"]).rename(d["originale"])
     _ricarica_web(p["web"])
-    if p.get("servizio"):
-        esegui(["systemctl", "enable", "--now", p["servizio"]], controlla=False, timeout=120)
+    for u in p.get("unita_fermate") or ([p["servizio"]] if p.get("servizio") else []):
+        esegui(["systemctl", "enable", "--now", u], controlla=False, timeout=120)
     env_prima = Path(p.get("env_prima", ""))
     if env_prima.is_file():
         shutil.copy2(env_prima, conf.cartella / ".env")
@@ -1670,14 +1718,15 @@ def v1_elimina(conf: Conf, dc: Compose, a: argparse.Namespace, m: Metodo1) -> in
         a.si,
     )
     backup = esegui_backup_v1(m, "prima-di-eliminare")
-    if m.servizio:
-        esegui(["systemctl", "disable", "--now", m.servizio], controlla=False, timeout=120)
-        r = esegui(["systemctl", "show", m.servizio, "-pFragmentPath"], controlla=False, timeout=15)
-        unita = Path(r.stdout.strip().partition("=")[2]) if r.returncode == 0 else None
-        if unita and unita.is_file() and str(unita).startswith("/etc/systemd/"):
-            unita.unlink()
-            esegui(["systemctl", "daemon-reload"], timeout=60)
-            info(f"  servizio rimosso: {unita}")
+    servizio = m.servizio or (_passaggio(conf) or {}).get("servizio", "")
+    if servizio:
+        for nome in ferma_servizio_v1(servizio)[0]:
+            r = esegui(["systemctl", "show", nome, "-pFragmentPath"], controlla=False, timeout=15)
+            unita = Path(r.stdout.strip().partition("=")[2]) if r.returncode == 0 else None
+            if unita and unita.is_file() and str(unita).startswith("/etc/systemd/"):
+                unita.unlink()
+                info(f"  servizio rimosso: {unita}")
+        esegui(["systemctl", "daemon-reload"], timeout=60)
     # Niente più allineamenti né ponte verso il database del vecchio Metodo.
     for unita in (TIMER_ALLINEA, "metodoconsole-ponte-db.service"):
         esegui(["systemctl", "disable", "--now", unita], controlla=False, timeout=60)
@@ -2152,10 +2201,21 @@ def parser() -> argparse.ArgumentParser:
     x = sub("v1", cmd_v1, "vecchio Metodo (v1) sullo stesso server: backup, ripristino, passaggio a v3, eliminazione")
     x.add_argument(
         "azione",
-        choices=("stato", "backup", "elenco", "ripristina", "passa-a-v3", "torna-a-v1", "elimina", "copia-file"),
+        choices=(
+            "stato",
+            "backup",
+            "elenco",
+            "ripristina",
+            "passa-a-v3",
+            "torna-a-v1",
+            "elimina",
+            "copia-file",
+            "ferma",
+        ),
         help="stato · backup · elenco · ripristina [NOME] · passa-a-v3: il dominio porta a v3 e v1 si ferma · "
         "torna-a-v1: annulla il passaggio · elimina: cancella applicazione e database di v1 · "
-        "copia-file: copia in v3 i file delle tracciature (foto e documenti degli ordini) che mancano",
+        "copia-file: copia in v3 i file delle tracciature (foto e documenti degli ordini) che mancano · "
+        "ferma: ferma e disattiva il servizio del vecchio Metodo (e i suoi socket)",
     )
     x.add_argument("nome", nargs="?", help="con ripristina: nome del backup (predefinito: l'ultimo)")
     x.add_argument("--nota", help="con backup: testo nel nome del backup")

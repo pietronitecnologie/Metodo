@@ -61,6 +61,7 @@ Poi controlla la configurazione e, in Metodo v2, imposta chi riceve gli avvisi:
 | `sudo metodoconsole v1 ripristina [NOME] [--solo-database\|--solo-applicazione]` | Ripristina il vecchio Metodo da un suo backup (predefinito: l'ultimo) |
 | `sudo metodoconsole v1 passa-a-v3 [--dominio D]` / `v1 torna-a-v1` | Il dominio del vecchio Metodo porta a v3 e il vecchio Metodo si ferma (oscurato); `torna-a-v1` annulla |
 | `sudo metodoconsole v1 copia-file` | Copia in v3 i file delle tracciature importate da v1 (foto e documenti degli ordini, di solito in `<cartella v1>/Metodo/media/file`) che mancano. Lo fa anche ogni `allinea v3` |
+| `sudo metodoconsole v1 ferma` | Ferma e disattiva il servizio del vecchio Metodo e il socket che lo riaccende (es. `gunicorn_metodo.socket`) |
 | `sudo metodoconsole v1 elimina` | Cancella dal server applicazione e database del vecchio Metodo (dopo un backup) |
 | `metodoconsole allinea v1 [--prova] [--conferma] [--dal-anno AAAA]` | Dopo il passaggio (vale v3): riporta in Metodo v1 ordini, righe, note e storico scadenze cambiati in v3 (vedi sotto) |
 | `sudo metodoconsole allinea v3\|v1 --automatico 03:15` / `off` / `stato` | Allineamento automatico ogni giorno all'orario scelto, nel verso indicato |
@@ -229,7 +230,8 @@ sudo metodoconsole v1 passa-a-v3                          # il dominio porta a M
   com'era;
 - aggiunge il dominio al `.env` di Metodo v3 (`DJANGO_ALLOWED_HOSTS`, `DJANGO_CSRF_TRUSTED_ORIGINS`, `SITE_URL`)
   e lo riavvia;
-- ferma e disattiva il servizio del vecchio Metodo: resta installato ma non risponde più (oscurato);
+- ferma e disattiva il servizio del vecchio Metodo e il suo socket systemd (che altrimenti lo riaccende): resta
+  installato ma non risponde più (oscurato). Se risulta ancora acceso: `sudo metodoconsole v1 ferma`;
 - controlla il **DNS**: se il dominio punta già a questo server non c'è altro da fare; se punta altrove, il
   record A va cambiato dal pannello del provider del dominio (MetodoConsole lo segnala).
 

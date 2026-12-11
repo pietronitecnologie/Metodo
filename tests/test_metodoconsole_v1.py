@@ -43,6 +43,7 @@ def server(tmp_path, monkeypatch):
     conf.ini.read_string(f"[metodo1]\ncartella = {v1}\nservizio = gunicorn_metodo\nbackup = {tmp_path / 'backup-v1'}\n")
     comandi = []
     database = {"metodo"}
+    acceso = {"servizio": True, "riavvia": False}
 
     def esegui(cmd, **kw):
         comandi.append(cmd)
@@ -57,8 +58,14 @@ def server(tmp_path, monkeypatch):
             database.add("metodo")
         elif "psql" in cmd:
             uscita = "".join(f"{d}|postgres|UTF8\n" for d in database)
+        elif cmd[:2] == ["systemctl", "show"] and "-pTriggeredBy" in cmd:
+            uscita = "gunicorn_metodo.socket\n"  # il servizio si riaccende dal suo socket
         elif cmd[:2] == ["systemctl", "show"]:
             uscita = "FragmentPath="
+        elif cmd[:2] == ["systemctl", "is-active"]:
+            uscita = "active\n" if acceso["servizio"] else "inactive\n"
+        if cmd[:3] == ["systemctl", "disable", "--now"] and cmd[3] == "gunicorn_metodo":
+            acceso["servizio"] = acceso["riavvia"]
         return subprocess.CompletedProcess(cmd, 0, uscita, "")
 
     monkeypatch.setattr(mc, "esegui", esegui)
@@ -67,7 +74,15 @@ def server(tmp_path, monkeypatch):
     monkeypatch.setattr(mc, "SITI_APACHE", (tmp_path / "apache" / "sites-enabled",))
     monkeypatch.setattr(mc, "_server_web", lambda: "nginx")
     monkeypatch.setattr(mc, "controlla_dns", lambda d: "DNS ok")
-    return {"conf": conf, "v1": v1, "nginx": nginx, "comandi": comandi, "database": database, "v3": v3}
+    return {
+        "conf": conf,
+        "v1": v1,
+        "nginx": nginx,
+        "comandi": comandi,
+        "database": database,
+        "v3": v3,
+        "acceso": acceso,
+    }
 
 
 def _v1(server, *argomenti):
@@ -105,6 +120,9 @@ def test_passaggio_del_dominio_a_v3_e_ritorno(server):
     env = (server["v3"] / ".env").read_text()
     assert f"metodo3.esempio.it,{DOMINIO}" in env and f"SITE_URL=https://{DOMINIO}" in env
     assert ["nginx", "-t"] in comandi and ["systemctl", "disable", "--now", "gunicorn_metodo"] in comandi
+    # Anche il socket che lo riaccenderebbe, prima del servizio.
+    i_socket = comandi.index(["systemctl", "disable", "--now", "gunicorn_metodo.socket"])
+    assert i_socket < comandi.index(["systemctl", "disable", "--now", "gunicorn_metodo"])
     with pytest.raises(mc.Errore, match="già passato"):
         _v1(server, "passa-a-v3")
     # Ritorno: tutto come prima.
@@ -113,6 +131,21 @@ def test_passaggio_del_dominio_a_v3_e_ritorno(server):
     assert not (nginx / "sites-enabled" / f"metodo-v3-{DOMINIO}").exists()
     assert "SITE_URL=https://metodo3.esempio.it" in (server["v3"] / ".env").read_text()
     assert ["systemctl", "enable", "--now", "gunicorn_metodo"] in comandi
+    assert ["systemctl", "enable", "--now", "gunicorn_metodo.socket"] in comandi
+
+
+def test_v1_ferma_dopo_il_passaggio(server):
+    _v1(server, "passa-a-v3")
+    # Passaggio fatto con una versione che fermava solo il servizio: è ancora acceso.
+    server["acceso"]["servizio"] = True
+    assert _v1(server, "ferma") == 0
+    assert not server["acceso"]["servizio"]
+    stato = json.loads((server["conf"].cartella_stato / mc.STATO_PASSAGGIO).read_text())
+    assert set(stato["unita_fermate"]) == {"gunicorn_metodo", "gunicorn_metodo.socket"}
+    # Se qualcos'altro lo riaccende, lo dice.
+    server["acceso"].update(servizio=True, riavvia=True)
+    with pytest.raises(mc.Errore, match="ancora acceso"):
+        _v1(server, "ferma")
 
 
 def test_configurazione_web_non_valida_annulla_il_passaggio(server, monkeypatch):
