@@ -1190,6 +1190,37 @@ def _siti_del_dominio(dominio: str) -> list[Path]:
     return trovati
 
 
+def _posto_disattivato(sito: Path) -> Path:
+    """Dove spostare un sito spento: FUORI dalla sua cartella, perché nginx include tutto sites-enabled/*
+    (un sito solo rinominato lì dentro resta attivo). Es. /etc/nginx/metodoconsole-disattivati/sites-enabled/."""
+    cartella = sito.parent.parent / "metodoconsole-disattivati" / sito.parent.name
+    cartella.mkdir(parents=True, exist_ok=True)
+    return cartella / sito.name.removesuffix(DISATTIVATO)
+
+
+def _siti_rimasti_accesi(p: dict[str, Any]) -> list[dict[str, str]]:
+    """Siti «spenti» da una versione precedente solo rinominandoli: sono ancora nella cartella dei siti attivi."""
+    return [
+        d
+        for d in p.get("disattivati", [])
+        if Path(d["disattivato"]).name.endswith(DISATTIVATO)
+        and (Path(d["disattivato"]).exists() or Path(d["disattivato"]).is_symlink())
+    ]
+
+
+def sposta_siti_rimasti_accesi(conf: Conf, p: dict[str, Any]) -> int:
+    rimasti = _siti_rimasti_accesi(p)
+    for d in rimasti:
+        nuovo = _posto_disattivato(Path(d["originale"]))
+        Path(d["disattivato"]).rename(nuovo)
+        d["disattivato"] = str(nuovo)
+        info(f"  sito del vecchio Metodo spostato fuori dai siti attivi: {nuovo}")
+    if rimasti:
+        (conf.cartella_stato / STATO_PASSAGGIO).write_text(json.dumps(p, indent=2))
+        _ricarica_web(p.get("web", "nginx"))
+    return len(rimasti)
+
+
 def _server_web() -> str:
     if shutil.which("nginx") and Path("/etc/nginx").is_dir():
         return "nginx"
@@ -1407,7 +1438,13 @@ def v1_stato(conf: Conf, dc: Compose, a: argparse.Namespace, m: Metodo1) -> int:
     p = _passaggio(conf)
     if p:
         info(tinta(f"  il dominio è passato a Metodo v3 il {p.get('quando', '?')} (torna-a-v1 per annullare)", OK))
-        if stato == "active":
+        if _siti_rimasti_accesi(p):
+            info(
+                tinta(
+                    "  ma il sito del vecchio Metodo è ancora attivo in nginx: sudo metodoconsole v1 ferma", ATTENZIONE
+                )
+            )
+        elif stato == "active":
             info(tinta("  ma il servizio del vecchio Metodo è ancora acceso: sudo metodoconsole v1 ferma", ATTENZIONE))
     elif m.dominio:
         siti = _siti_del_dominio(m.dominio)
@@ -1596,7 +1633,7 @@ def v1_passa_a_v3(conf: Conf, dc: Compose, a: argparse.Namespace, m: Metodo1) ->
     disattivati = []
     for sito in siti:
         shutil.copy2(sito, salvati / sito.name, follow_symlinks=True)
-        nuovo = sito.with_name(sito.name + DISATTIVATO)
+        nuovo = _posto_disattivato(sito)
         sito.rename(nuovo)
         disattivati.append({"originale": str(sito), "disattivato": str(nuovo)})
     cartella_siti = (SITI_NGINX if web == "nginx" else SITI_APACHE)[0].parent / "sites-available"
@@ -1659,6 +1696,8 @@ def v1_ferma(conf: Conf, dc: Compose, a: argparse.Namespace, m: Metodo1) -> int:
             "FERMA",
             a.si,
         )
+    if p is not None:
+        sposta_siti_rimasti_accesi(conf, p)
     unita, stato = ferma_servizio_v1(servizio)
     if p is not None:
         p["unita_fermate"] = list(dict.fromkeys([*p.get("unita_fermate", []), *unita]))
@@ -1680,7 +1719,7 @@ def v1_torna_a_v1(conf: Conf, dc: Compose, a: argparse.Namespace, m: Metodo1) ->
     for f in {Path(x) for x in p["creati"]}:
         f.unlink(missing_ok=True)
     for d in p["disattivati"]:
-        if Path(d["disattivato"]).exists():
+        if Path(d["disattivato"]).exists() or Path(d["disattivato"]).is_symlink():
             Path(d["disattivato"]).rename(d["originale"])
     _ricarica_web(p["web"])
     for u in p.get("unita_fermate") or ([p["servizio"]] if p.get("servizio") else []):

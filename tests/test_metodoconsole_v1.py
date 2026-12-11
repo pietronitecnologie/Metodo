@@ -114,6 +114,9 @@ def test_passaggio_del_dominio_a_v3_e_ritorno(server):
     nginx, comandi = server["nginx"], server["comandi"]
     assert _v1(server, "passa-a-v3") == 0
     assert not (nginx / "sites-enabled" / "metodo").exists()  # il vecchio sito è spento (non cancellato)
+    # ...e spostato FUORI da sites-enabled: nginx include sites-enabled/*, anche i file rinominati.
+    assert sorted(f.name for f in (nginx / "sites-enabled").iterdir()) == ["altro", f"metodo-v3-{DOMINIO}"]
+    assert (nginx / "metodoconsole-disattivati" / "sites-enabled" / "metodo").is_symlink()
     nuovo = (nginx / "sites-enabled" / f"metodo-v3-{DOMINIO}").read_text()
     assert "proxy_pass http://127.0.0.1:8100" in nuovo and f"ssl_certificate /etc/le/{DOMINIO}/fullchain.pem" in nuovo
     assert (nginx / "sites-enabled" / "altro").exists()  # gli altri siti non si toccano
@@ -132,6 +135,24 @@ def test_passaggio_del_dominio_a_v3_e_ritorno(server):
     assert "SITE_URL=https://metodo3.esempio.it" in (server["v3"] / ".env").read_text()
     assert ["systemctl", "enable", "--now", "gunicorn_metodo"] in comandi
     assert ["systemctl", "enable", "--now", "gunicorn_metodo.socket"] in comandi
+
+
+def test_v1_ferma_sposta_i_siti_solo_rinominati(server):
+    """Passaggio fatto con la versione che rinominava il sito dentro sites-enabled: nginx lo serviva ancora."""
+    nginx = server["nginx"]
+    _v1(server, "passa-a-v3")
+    f_stato = server["conf"].cartella_stato / mc.STATO_PASSAGGIO
+    p = json.loads(f_stato.read_text())
+    [d] = p["disattivati"]
+    vecchio = nginx / "sites-enabled" / ("metodo" + mc.DISATTIVATO)
+    Path(d["disattivato"]).rename(vecchio)
+    d["disattivato"] = str(vecchio)
+    f_stato.write_text(json.dumps(p))
+    assert _v1(server, "ferma") == 0
+    assert not vecchio.is_symlink() and (nginx / "metodoconsole-disattivati" / "sites-enabled" / "metodo").is_symlink()
+    assert json.loads(f_stato.read_text())["disattivati"][0]["disattivato"].endswith("sites-enabled/metodo")
+    assert _v1(server, "torna-a-v1") == 0
+    assert (nginx / "sites-enabled" / "metodo").is_symlink()
 
 
 def test_v1_ferma_dopo_il_passaggio(server):

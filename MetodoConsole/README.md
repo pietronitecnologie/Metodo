@@ -225,7 +225,7 @@ sudo metodoconsole v1 passa-a-v3                          # il dominio porta a M
 ```
 
 `passa-a-v3`:
-- spegne i siti di nginx/Apache del dominio (non li cancella) e ne crea uno che porta il dominio a Metodo v3
+- spegne i siti di nginx/Apache del dominio spostandoli in `metodoconsole-disattivati/` (non li cancella) e ne crea uno che porta il dominio a Metodo v3
   (`127.0.0.1:METODO_PORTA`), con lo **stesso certificato HTTPS**; se la configurazione non è valida torna tutto
   com'era;
 - aggiunge il dominio al `.env` di Metodo v3 (`DJANGO_ALLOWED_HOSTS`, `DJANGO_CSRF_TRUSTED_ORIGINS`, `SITE_URL`)
