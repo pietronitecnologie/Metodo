@@ -340,8 +340,10 @@ Ogni backup è una cartella in `/var/backups/metodo/AAAAMMGG-HHMMSS[-nota]/` con
 Un backup si scrive in una cartella temporanea e diventa visibile solo se è completo. Subito dopo viene
 verificato: impronte e lettura con `pg_restore`.
 
-**Rotazione.** Si tiene l'ultimo backup di ognuno degli ultimi 14 giorni, 8 settimane e 12 mesi (si cambia
-in configurazione). L'ultimo non viene mai eliminato.
+**Rotazione.** Si tiene l'ultimo backup di oggi, quello di ognuna delle ultime 3 settimane e quello del mese
+(`conserva_giornalieri = 1`, `conserva_settimanali = 3`, `conserva_mensili = 1` in configurazione); dei backup
+fatti da `aggiorna` prima di un aggiornamento (`prima-di-<versione>`) resta solo l'ultimo. L'ultimo backup non viene mai eliminato. La pulizia avviene dopo ogni backup e
+dopo il backup di `aggiorna`.
 
 **Copia su un altro computer.** Un backup sullo stesso disco del server non protegge da un guasto del disco.
 Indica in `copia_remota` una destinazione rsync, es. `backup@nas.azienda.local:/backup/metodo`. Serve una

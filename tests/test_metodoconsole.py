@@ -33,12 +33,21 @@ def test_rotazione_giorni_settimane_mesi():
     assert len(tenuti) <= 7 + 4 + 3 and elenco[-1].nome in via
     mesi = {(b.quando.year, b.quando.month) for b in tenuti}
     assert len(mesi) == 3
+    # Predefiniti: 1 giornaliero, 3 settimanali, 1 mensile (ven 20/11: la settimana corrente e le 2 prima).
+    tenuti = [b.quando.strftime("%d/%m") for b in elenco if b not in mc.da_eliminare(elenco, 1, 3, 1)]
+    assert tenuti == ["20/11", "15/11", "08/11"]
 
 
-def test_rotazione_due_backup_nello_stesso_giorno_e_ultimo_mai_eliminato():
-    elenco = [_b("2026-11-20 10:00", "prima-di-abc"), _b("2026-11-20 02:30"), _b("2026-11-19 02:30")]
-    via = mc.da_eliminare(elenco, 1, 0, 0)
-    assert [b.nome for b in via] == [elenco[1].nome, elenco[2].nome]
+def test_un_solo_backup_prima_dell_aggiornamento_e_ultimo_mai_eliminato():
+    elenco = [
+        _b("2026-11-20 10:00", "prima-di-abc"),
+        _b("2026-11-20 02:30"),
+        _b("2026-11-19 16:00", "prima-di-xyz"),
+        _b("2026-11-19 02:30"),
+        _b("2026-11-01 09:00", "prima-di-vecchio"),
+    ]
+    via = [b.nome for b in mc.da_eliminare(elenco, 1, 0, 0)]
+    assert via == [elenco[2].nome, elenco[3].nome, elenco[4].nome]
     assert mc.da_eliminare(elenco[:1], 0, 0, 0) == []
 
 
@@ -92,7 +101,8 @@ def test_configurazione(tmp_path):
     )
     c = mc.leggi_conf(str(f))
     assert c.cartella == Path("/srv/dm") and c.file_compose == ["compose.yaml", "compose.prod.yaml"]
-    assert c.conserva_giornalieri == 3 and c.conserva_settimanali == 8 and c.copia_remota == "nas:/backup"
+    assert c.conserva_giornalieri == 3 and c.conserva_settimanali == 3 and c.conserva_mensili == 1
+    assert c.copia_remota == "nas:/backup"
     assert c.avvisi_email is False
     base = mc.Compose(c).base()
     assert base[:4] == ["docker", "compose", "--project-directory", "/srv/dm"] and "/srv/dm/compose.prod.yaml" in base

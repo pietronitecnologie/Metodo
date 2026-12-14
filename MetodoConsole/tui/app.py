@@ -1224,7 +1224,7 @@ class MetodoConsole(App[None]):
         c = self.conf
         self.conferma(
             f"Eliminare i backup vecchi tenendo {c.conserva_giornalieri} giornalieri, {c.conserva_settimanali} "
-            f"settimanali e {c.conserva_mensili} mensili? (quelli con una nota restano)",
+            f"settimanali e {c.conserva_mensili} mensili? (dei backup prima di un aggiornamento resta solo l'ultimo)",
             lambda: self.nel_terminale("Rotazione dei backup", lambda: self.mc.ruota_backup(self.conf)),
         )
 
@@ -1242,7 +1242,8 @@ class MetodoConsole(App[None]):
             info.append(f" · {s.misura(d.libero)} liberi")
         info.append(
             f"\nConservazione: {c.conserva_giornalieri} giornalieri, {c.conserva_settimanali} settimanali, "
-            f"{c.conserva_mensili} mensili · copia remota: {c.copia_remota or 'non configurata'}"
+            f"{c.conserva_mensili} mensili, 1 prima dell'aggiornamento"
+            f" · copia remota: {c.copia_remota or 'non configurata'}"
         )
         if not c.copia_remota:
             info.append(

@@ -14,10 +14,11 @@ db_utente = metodo
 
 [backup]
 cartella = /var/backups/metodo
-# Rotazione: si tiene l'ultimo backup di ognuno degli ultimi N giorni, N settimane, N mesi.
-conserva_giornalieri = 14
-conserva_settimanali = 8
-conserva_mensili = 12
+# Rotazione: si tiene l'ultimo backup di ognuno degli ultimi N giorni, N settimane, N mesi; dei backup fatti
+# prima di un aggiornamento resta solo l'ultimo.
+conserva_giornalieri = 1
+conserva_settimanali = 3
+conserva_mensili = 1
 # Oltre questa età l'ultimo backup è segnalato dalla diagnostica.
 massima_eta_ore = 26
 # Copia dei backup su un altro computer con rsync (consigliato: un backup sullo stesso disco non protegge

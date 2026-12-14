@@ -123,9 +123,9 @@ class Conf:
     db_nome: str = "metodo"
     db_utente: str = "metodo"
     backup_cartella: Path = Path("/var/backups/metodo")
-    conserva_giornalieri: int = 14
-    conserva_settimanali: int = 8
-    conserva_mensili: int = 12
+    conserva_giornalieri: int = 1
+    conserva_settimanali: int = 3
+    conserva_mensili: int = 1
     backup_massima_eta_ore: int = 26
     copia_remota: str = ""
     spazio_minimo_gb: float = 5.0
@@ -650,19 +650,29 @@ def verifica_backup(conf: Conf, dc: Compose | None, b: Backup) -> list[str]:
     return problemi
 
 
+PREFISSO_AGGIORNAMENTO = "prima-di-"  # backup fatti da «aggiorna» (prima-di-<versione>)
+
+
+def _e_di_aggiornamento(b: Backup) -> bool:
+    return b.nome[16:].startswith(PREFISSO_AGGIORNAMENTO)
+
+
 def da_eliminare(elenco: list[Backup], giornalieri: int, settimanali: int, mensili: int) -> list[Backup]:
     """Rotazione: l'ultimo backup di ognuno degli ultimi N giorni, N settimane e N mesi; il resto si elimina.
-
-    I backup con una nota (es. «prima-del-ripristino») sono tenuti come giornalieri ma non contano oltre.
-    """
+    Dei backup fatti prima di un aggiornamento (``prima-di-<versione>``) resta solo il più recente, fuori dal
+    conteggio. L'ultimo backup non si elimina mai. ``elenco`` va dal più recente."""
     tenere: set[str] = set()
+    aggiornamento = next((b for b in elenco if _e_di_aggiornamento(b)), None)
+    if aggiornamento is not None:
+        tenere.add(aggiornamento.nome)
+    normali = [b for b in elenco if not _e_di_aggiornamento(b)]
     for chiave, quanti in (
         (lambda d: d.date(), giornalieri),
         (lambda d: d.isocalendar()[:2], settimanali),
         (lambda d: (d.year, d.month), mensili),
     ):
         visti: list[Any] = []
-        for b in elenco:  # dal più recente
+        for b in normali:  # dal più recente
             k = chiave(b.quando)
             if k not in visti:
                 if len(visti) >= quanti:
@@ -835,8 +845,7 @@ def cmd_backup(conf: Conf, dc: Compose, a: argparse.Namespace) -> int:
             problemi = verifica_backup(conf, dc, b)
             if problemi:
                 raise Errore("Backup creato ma non integro: " + "; ".join(problemi))
-            if not a.nota:
-                ruota_backup(conf)
+            ruota_backup(conf)
             copia_remota(conf)
         except Errore as exc:
             if a.avvisa:
@@ -994,7 +1003,8 @@ def cmd_aggiorna(conf: Conf, dc: Compose, a: argparse.Namespace) -> int:
         if not a.senza_backup:
             # Prima di toccare il codice: il backup porta la versione con cui i dati sono stati scritti.
             passo("Backup prima dell'aggiornamento…")
-            backup = esegui_backup(conf, dc, f"prima-di-{dopo}")
+            backup = esegui_backup(conf, dc, f"{PREFISSO_AGGIORNAMENTO}{dopo}")
+            ruota_backup(conf)  # dei backup «prima di un aggiornamento» resta solo questo
         passo(f"Aggiorno il codice ({prima} → {dopo})…")
         esegui([*git, "merge", "--ff-only", "--quiet", "@{u}"], timeout=300)
         passo("Ricostruisco e riavvio…")
