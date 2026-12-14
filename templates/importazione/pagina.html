@@ -4,7 +4,12 @@
 <div class="d-flex align-items-center mb-3"><h1 class="h4 me-auto mb-0">Importazione ordini</h1>
   {% if perms.core.utilita_registro %}<a class="btn btn-sm btn-outline-secondary me-2" href="{% url 'registro:pagina' %}?area=IMP">Registro attività</a>{% endif %}
   <a class="btn btn-sm btn-{% if problemi_aperti %}danger{% else %}outline-secondary{% endif %}" href="{% url 'importazione:problemi' %}">Problemi da gestire: {{ problemi_aperti }}</a></div>
-<div class="row g-3 mb-3">
+<ul class="nav nav-tabs mb-3">
+  {% if perms.core.importazione %}<li class="nav-item"><a class="nav-link{% if scheda == 'file' %} active{% endif %}" href="?scheda=file">Carica file</a></li>{% endif %}
+  {% if perms.core.ordine_manuale %}<li class="nav-item"><a class="nav-link{% if scheda == 'manuale' %} active{% endif %}" href="?scheda=manuale">Ordine manuale</a></li>{% endif %}
+</ul>
+{% if scheda == 'manuale' and perms.core.ordine_manuale %}{% include "importazione/_ordine_manuale.html" %}
+{% elif perms.core.importazione %}<div class="row g-3 mb-3">
   <div class="col-lg-6"><form method="post" action="{% url 'utilita:importa_ordini' %}" enctype="multipart/form-data" class="card h-100">{% csrf_token %}
     <div class="card-header"><strong>Carica file ordine (.txt)</strong></div>
     <div class="card-body">
@@ -29,6 +34,7 @@
       <form method="post" action="{% url 'importazione:leggi_casella' %}">{% csrf_token %}<button class="btn btn-sm btn-outline-primary">Leggi ora</button></form></div>{% endif %}
   </div></div>
 </div>
+{% endif %}
 {% if risultati %}<div class="card mb-3"><div class="card-header"><strong>Esito caricamento</strong></div><ul class="list-group list-group-flush">
   {% for f in risultati %}<li class="list-group-item"><a href="{% url 'importazione:dettaglio_file' f.pk %}">{{ f.nome }}</a> — {% include "importazione/_stato.html" %}</li>{% endfor %}
 </ul></div>{% endif %}
@@ -41,8 +47,8 @@
   {% empty %}<tr><td colspan="7" class="text-muted text-center">Nessun file.</td></tr>{% endfor %}
 </tbody></table></div></div>
 {% if pagina.has_other_pages %}<nav class="mt-2"><ul class="pagination pagination-sm">
-  {% if pagina.has_previous %}<li class="page-item"><a class="page-link" href="?pagina={{ pagina.previous_page_number }}">‹</a></li>{% endif %}
+  {% if pagina.has_previous %}<li class="page-item"><a class="page-link" href="?scheda={{ scheda }}&pagina={{ pagina.previous_page_number }}">‹</a></li>{% endif %}
   <li class="page-item disabled"><span class="page-link">{{ pagina.number }} / {{ pagina.paginator.num_pages }}</span></li>
-  {% if pagina.has_next %}<li class="page-item"><a class="page-link" href="?pagina={{ pagina.next_page_number }}">›</a></li>{% endif %}
+  {% if pagina.has_next %}<li class="page-item"><a class="page-link" href="?scheda={{ scheda }}&pagina={{ pagina.next_page_number }}">›</a></li>{% endif %}
 </ul></nav>{% endif %}
 {% endblock %}

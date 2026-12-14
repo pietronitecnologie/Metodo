@@ -1,3 +1,5 @@
+import datetime as dt
+
 from django import forms
 from django.contrib import messages
 from django.core.paginator import Paginator
@@ -7,10 +9,11 @@ from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
+from metodo.anagrafica.models import Articolo
 from metodo.committenti import servizi as committenti
 from metodo.core.permessi import F, richiede_permesso
 
-from . import posta, servizi
+from . import manuale, posta, servizi
 from .models import FileImportato, ProblemaImportazione, StatoCasella
 
 MAX_FILE_CARICATI = 20
@@ -31,38 +34,98 @@ class CaricamentoForm(forms.Form):
         return {"file": files}
 
 
-@richiede_permesso(F.IMPORTAZIONE)
-def pagina(request: HttpRequest) -> HttpResponse:
-    if request.method == "POST":
-        # Il caricamento passa sempre dall'anteprima (Utilità → Importa ordini da file): niente si salva senza conferma.
-        from metodo.utilita.views import importa_ordini
-
-        return importa_ordini(request)
-    form = CaricamentoForm()
+def _contesto_pagina(request: HttpRequest) -> dict:
     scelta = committenti.accessibili(request.user)
-    risultati: list = []
     pagina_file = Paginator(
         committenti.filtra(
             FileImportato.objects.select_related("messaggio", "caricato_da", "committente"), request
         ).defer("contenuto"),
         30,
     )
-    return render(
-        request,
-        "importazione/pagina.html",
-        {
-            "form": form,
-            "risultati": risultati,
-            "pagina": pagina_file.get_page(request.GET.get("pagina")),
-            "problemi_aperti": committenti.filtra(
-                ProblemaImportazione.objects.filter(gestito=False), request, "file__committente"
-            ).count(),
-            "committenti_caricamento": scelta if scelta.count() > 1 else None,
-            "committente_corrente": committenti.corrente(request),
-            "caselle": StatoCasella.objects.all(),
-            "casella_configurata": posta.casella_configurata(),
-        },
-    )
+    return {
+        "form": CaricamentoForm(),
+        "risultati": [],
+        "pagina": pagina_file.get_page(request.GET.get("pagina")),
+        "problemi_aperti": committenti.filtra(
+            ProblemaImportazione.objects.filter(gestito=False), request, "file__committente"
+        ).count(),
+        "committenti_caricamento": scelta if scelta.count() > 1 else None,
+        "committente_corrente": committenti.corrente(request),
+        "caselle": StatoCasella.objects.all(),
+        "casella_configurata": posta.casella_configurata(),
+        "scheda": "manuale" if request.GET.get("scheda") == "manuale" else "file",
+        # ordine manuale
+        "v": {"serie": "", "anno": timezone.localdate().year},
+        "righe_manuali": [{}],
+        "scadenza_predefinita": "",
+        "codici_articoli": Articolo.objects.order_by("codice").values_list("codice", flat=True).distinct()[:5000],
+    }
+
+
+@richiede_permesso(F.IMPORTAZIONE, F.ORDINE_MANUALE)
+def pagina(request: HttpRequest) -> HttpResponse:
+    if request.method == "POST":
+        if not request.user.has_perm(f"core.{F.IMPORTAZIONE}"):
+            return redirect("importazione:pagina")
+        # Il caricamento passa sempre dall'anteprima: niente si salva senza conferma.
+        from metodo.utilita.views import importa_ordini
+
+        return importa_ordini(request)
+    contesto = _contesto_pagina(request)
+    if not request.user.has_perm(f"core.{F.IMPORTAZIONE}"):
+        contesto["scheda"] = "manuale"
+    return render(request, "importazione/pagina.html", contesto)
+
+
+def _data_o_none(testo: str) -> dt.date | None:
+    try:
+        return dt.date.fromisoformat(testo.strip()) if testo and testo.strip() else None
+    except ValueError:
+        return None
+
+
+@require_POST
+@richiede_permesso(F.ORDINE_MANUALE)
+def ordine_manuale(request: HttpRequest) -> HttpResponse:
+    p = request.POST
+    scadenza_ordine = _data_o_none(p.get("scadenza_ordine", ""))
+    colonne = [p.getlist(c) for c in ("articolo", "variante", "qta", "prezzo", "scadenza")]
+    righe = [
+        manuale.RigaManuale(a, v, q, pr, _data_o_none(s) or scadenza_ordine)
+        for a, v, q, pr, s in zip(*colonne, strict=False)
+    ]
+    scelta = committenti.accessibili(request.user)
+    valore = p.get("committente", "")
+    committente = scelta.filter(pk=int(valore)).first() if valore.isdigit() else committenti.corrente(request)
+    try:
+        if committente is None:
+            raise manuale.OrdineManualeNonValido("Scegli il cliente committente dell'ordine.")
+        ordine, _file = manuale.crea_ordine(
+            request.user,
+            committente,
+            serie=p.get("serie", ""),
+            numero=p.get("numero", ""),
+            appendice=p.get("appendice", ""),
+            anno=p.get("anno", ""),
+            cliente=p.get("cliente", ""),
+            righe=righe,
+        )
+    except manuale.OrdineManualeNonValido as e:
+        messages.error(request, str(e))
+        contesto = _contesto_pagina(request)
+        contesto.update(
+            scheda="manuale",
+            v=p,
+            scadenza_predefinita=p.get("scadenza_ordine", ""),
+            righe_manuali=[
+                {"articolo": a, "variante": v, "qta": q, "prezzo": pr, "scadenza": s}
+                for a, v, q, pr, s in zip(*colonne, strict=False)
+            ]
+            or [{}],
+        )
+        return render(request, "importazione/pagina.html", contesto, status=400)
+    messages.success(request, f"Ordine {ordine} creato a mano.")
+    return redirect("ordini:dettaglio", ordine.pk)
 
 
 @richiede_permesso(F.IMPORTAZIONE, F.UTILITA_ERRORI_IMPORTAZIONE)

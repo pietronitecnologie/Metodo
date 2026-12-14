@@ -83,7 +83,7 @@ def test_annulla_e_duplicati(client, utente):
 def test_validazione_e_permessi(client, utente):
     r = _carica(client, ("virus.exe", b"MZ"))
     assert "solo file .txt" in r.content.decode()
-    assert "Importa ordini da file" in client.get("/utilita/").content.decode()
+    assert "Importazione ordini" in client.get("/utilita/").content.decode()
     cliente = User.objects.create_user("cli")
     applica_profilo(cliente, "Cliente")
     client.force_login(cliente)

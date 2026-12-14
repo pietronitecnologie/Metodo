@@ -85,7 +85,7 @@ def test_menu_utilita_con_tutte_le_utilita(admin):
     [utilita] = [s for s in menu["sezioni"] if s["titolo"] == "Utilità"]
     voci = [v["etichetta"] for v in utilita["voci"]]
     assert voci == [
-        "Importa ordini da file",
+        "Importazione ordini",
         "Errori di importazione",
         "Registro attività",
         "Ristampa etichette da DDT",

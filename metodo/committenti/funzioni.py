@@ -53,7 +53,6 @@ DEL_PREDEFINITO = {
     "magazzino:materiali",
     "magazzino:componenti",
     "magazzino:articoli",
-    "utilita:importa_ordini",
     "importazione:problemi",
     "utilita:ristampa_etichette",
     "utilita:scorporazione",
@@ -126,7 +125,16 @@ def _percorsi() -> list[tuple[str, str]]:
                     out.append((reverse(v.url), v.url))
                 except NoReverseMatch:
                     continue
+    for alias, codice in ALIAS.items():
+        try:
+            out.append((reverse(alias), codice))
+        except NoReverseMatch:
+            continue
     return sorted(out, key=lambda x: len(x[0]), reverse=True)
+
+
+# Pagine che non sono voci di menu ma fanno parte di una funzione: (indirizzo, funzione).
+ALIAS = {"utilita:importa_ordini": "importazione:pagina"}
 
 
 def funzione_del_percorso(percorso: str) -> str | None:

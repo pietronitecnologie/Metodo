@@ -52,7 +52,6 @@ MENU: tuple[Sezione, ...] = (
             Voce("Bolle", "consegne:bolle", (F.DDT,)),
             Voce("DDT", "consegne:ddt", (F.DDT,)),
             Voce("Numerazioni delle bolle", "consegne:numerazioni_bolle", (F.DDT_NUMERAZIONI,)),
-            Voce("Importazione ordini", "importazione:pagina", (F.IMPORTAZIONE,)),
         ),
     ),
     Sezione(
@@ -110,7 +109,7 @@ MENU: tuple[Sezione, ...] = (
         "Utilità",
         "utilita",
         (
-            Voce("Importa ordini da file", "utilita:importa_ordini", (F.IMPORTAZIONE,)),
+            Voce("Importazione ordini", "importazione:pagina", (F.IMPORTAZIONE, F.ORDINE_MANUALE)),
             Voce("Errori di importazione", "importazione:problemi", (F.UTILITA_ERRORI_IMPORTAZIONE,)),
             Voce("Registro attività", "registro:pagina", (F.UTILITA_REGISTRO,)),
             Voce("Ristampa etichette da DDT", "utilita:ristampa_etichette", (F.UTILITA_RISTAMPA_ETICHETTE,)),

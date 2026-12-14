@@ -71,6 +71,7 @@ class MessaggioEmail(models.Model):
 class OrigineFile(models.TextChoices):
     EMAIL = "MAIL", "Email"
     CARICAMENTO = "UPL", "Caricamento manuale"
+    MANUALE = "MAN", "Ordine manuale"
 
 
 class StatoFile(models.TextChoices):

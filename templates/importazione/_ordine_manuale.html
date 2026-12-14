@@ -1,0 +1,64 @@
+<p class="small text-muted mb-2">Inserisci l'intestazione e poi le righe, una per una (<b>Nuova riga</b>). Ogni riga ha la sua scadenza
+  (di base quella dell'intestazione); la scadenza dell'ordine è la più vicina. Le righe lasciate vuote si ignorano. L'ordine compare nei file elaborati qui sotto.</p>
+<form method="post" action="{% url 'importazione:ordine_manuale' %}" id="ordine-manuale" onsubmit="return confirm('Creare l\'ordine?')">{% csrf_token %}
+  <div class="card mb-3"><div class="card-body py-2"><div class="row g-2 align-items-end">
+    {% if committenti_utente and committenti_caricamento %}<div class="col-sm-6 col-lg-3"><label class="form-label small mb-0">Cliente committente</label>
+      <select class="form-select form-select-sm" name="committente" required>{% for c in committenti_caricamento %}
+        <option value="{{ c.pk }}" {% if v.committente == c.pk|stringformat:"s" or not v.committente and committente_corrente.pk == c.pk %}selected{% endif %}>{{ c.nome }}</option>{% endfor %}</select></div>{% endif %}
+    <div class="col-4 col-sm-2 col-lg-1"><label class="form-label small mb-0">Serie</label><input class="form-control form-control-sm" name="serie" value="{{ v.serie|default:'' }}" maxlength="5" required></div>
+    <div class="col-8 col-sm-4 col-lg-2"><label class="form-label small mb-0">Numero</label><input class="form-control form-control-sm" name="numero" value="{{ v.numero|default:'' }}" maxlength="30" required></div>
+    <div class="col-4 col-sm-2 col-lg-1"><label class="form-label small mb-0">Appendice</label><input class="form-control form-control-sm text-uppercase" name="appendice" value="{{ v.appendice|default:'' }}" maxlength="10" placeholder="T1, R1, CL…"></div>
+    <div class="col-4 col-sm-2 col-lg-1"><label class="form-label small mb-0">Anno</label><input class="form-control form-control-sm" name="anno" type="number" min="2000" max="2100" value="{{ v.anno }}" required></div>
+    <div class="col-4 col-sm-3 col-lg-2"><label class="form-label small mb-0">Codice cliente</label><input class="form-control form-control-sm" name="cliente" value="{{ v.cliente|default:'' }}" maxlength="30"></div>
+    <div class="col-sm-4 col-lg-2"><label class="form-label small mb-0">Scadenza delle righe</label><input class="form-control form-control-sm" type="date" name="scadenza_ordine" id="scadenza-ordine" value="{{ scadenza_predefinita }}"></div>
+  </div></div></div>
+
+  <div class="card mb-3">
+    <div class="card-header d-flex align-items-center"><strong class="me-auto">Righe</strong>
+      <button type="button" class="btn btn-sm btn-outline-primary" id="nuova-riga">+ Nuova riga</button></div>
+    <div class="table-responsive"><table class="table table-sm mb-0 align-middle">
+      <thead><tr><th style="width:5.5rem">Riga</th><th>Articolo</th><th style="width:8rem">Variante</th><th style="width:8rem" class="text-end">Qtà</th><th style="width:8rem" class="text-end">Prezzo</th><th style="width:10rem">Scadenza</th><th style="width:3rem"></th></tr></thead>
+      <tbody id="righe">{% for r in righe_manuali %}
+        <tr class="riga">
+          <td class="n text-muted small"></td>
+          <td><input class="form-control form-control-sm" name="articolo" value="{{ r.articolo|default:'' }}" maxlength="50" list="articoli-anagrafica" autocomplete="off"></td>
+          <td><input class="form-control form-control-sm" name="variante" value="{{ r.variante|default:'' }}" maxlength="20"></td>
+          <td><input class="form-control form-control-sm text-end" name="qta" value="{{ r.qta|default:'' }}" inputmode="decimal"></td>
+          <td><input class="form-control form-control-sm text-end" name="prezzo" value="{{ r.prezzo|default:'' }}" inputmode="decimal"></td>
+          <td><input class="form-control form-control-sm" type="date" name="scadenza" value="{{ r.scadenza|default:scadenza_predefinita }}"></td>
+          <td class="text-end"><button type="button" class="btn btn-sm btn-outline-secondary rimuovi" title="Rimuovi la riga">✕</button></td>
+        </tr>{% endfor %}
+      </tbody>
+    </table></div>
+  </div>
+  <datalist id="articoli-anagrafica">{% for c in codici_articoli %}<option value="{{ c }}">{% endfor %}</datalist>
+  <div class="text-end"><button class="btn btn-primary">Crea l'ordine</button></div>
+</form>
+<script>
+(() => {
+  const corpo = document.getElementById("righe");
+  const scadenza = document.getElementById("scadenza-ordine");
+  const numera = () => corpo.querySelectorAll("tr.riga").forEach((tr, i) => { tr.querySelector(".n").textContent = String(i + 1).padStart(7, "0"); });
+  document.getElementById("nuova-riga").addEventListener("click", () => {
+    const righe = corpo.querySelectorAll("tr.riga");
+    const nuova = righe[righe.length - 1].cloneNode(true);
+    nuova.querySelectorAll("input").forEach((i) => { i.value = i.name === "scadenza" ? scadenza.value : ""; });
+    corpo.appendChild(nuova); numera();
+    nuova.querySelector("input[name=articolo]").focus();
+  });
+  corpo.addEventListener("click", (e) => {
+    const b = e.target.closest(".rimuovi"); if (!b) return;
+    const righe = corpo.querySelectorAll("tr.riga");
+    if (righe.length > 1) b.closest("tr").remove();
+    else b.closest("tr").querySelectorAll("input").forEach((i) => { if (i.name !== "scadenza") i.value = ""; });
+    numera();
+  });
+  // Cambiando la scadenza dell'intestazione si aggiornano le righe che avevano ancora quella di prima.
+  let precedente = scadenza.value;
+  scadenza.addEventListener("change", () => {
+    corpo.querySelectorAll("input[name=scadenza]").forEach((i) => { if (!i.value || i.value === precedente) i.value = scadenza.value; });
+    precedente = scadenza.value;
+  });
+  numera();
+})();
+</script>

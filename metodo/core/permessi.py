@@ -65,6 +65,7 @@ class F:
     NOTE_SCRIVERE = "note_scrivere"
     NOTE_ELIMINARE_TUTTE = "note_eliminare_tutte"
     IMPORTAZIONE = "importazione"
+    ORDINE_MANUALE = "ordine_manuale"
     IMPORTAZIONE_AVANZATA = "importazione_avanzata"
     CONSEGNA = "consegna"
     DDT = "ddt"
@@ -142,6 +143,12 @@ FUNZIONI: list[Funzione] = [
     Funzione(F.NOTE_SCRIVERE, Sezione.PRODUZIONE, "Scrivere note sugli ordini"),
     Funzione(F.NOTE_ELIMINARE_TUTTE, Sezione.PRODUZIONE, "Eliminare le note di altri utenti"),
     Funzione(F.IMPORTAZIONE, Sezione.PRODUZIONE, "Importare ordini", "Caricamento file e consultazione importazioni."),
+    Funzione(
+        F.ORDINE_MANUALE,
+        Sezione.PRODUZIONE,
+        "Inserire ordini a mano",
+        "Importazione ordini → Ordine manuale: intestazione e righe una per una.",
+    ),
     Funzione(F.IMPORTAZIONE_AVANZATA, Sezione.PRODUZIONE, "Rielaborare file e leggere subito la casella"),
     Funzione(F.CONSEGNA, Sezione.PRODUZIONE, "Consegnare (bolle ed etichette)"),
     Funzione(F.DDT, Sezione.PRODUZIONE, "Registrare DDT e inviare il file tecnico"),
@@ -290,6 +297,7 @@ _OPERATORE = {
 }
 _CAPOREPARTO = _OPERATORE | {
     F.ORDINI_DIVIDI,
+    F.ORDINE_MANUALE,
     F.PIANIFICAZIONE_CAPACITA,
     F.UTENTI_VEDERE,
     F.TIMBRATURE_VEDERE,
