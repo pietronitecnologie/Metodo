@@ -7,6 +7,10 @@
     <span class="align-middle dm-stato dm-stato-{{ ordine.stato }}">{{ ordine.get_stato_display }}</span></h1>
   <a class="btn btn-sm dm-az dm-az-testata" href="{% url 'ordini:stampa' ordine.pk %}" target="_blank" title="Stampa intestazione e righe dell'ordine (anche in PDF)">Stampa</a>
   {% if perms.core.ticket_aprire or perms.core.ticket_gestire %}<a class="btn btn-sm dm-az dm-az-testata" href="{% url 'ticket:nuovo' %}?ordine={{ ordine.pk }}" title="Apri un ticket su questo ordine">+ Ticket</a>{% endif %}
+  {% if n_spedibili %}<form method="post" action="{% url 'ordini:spedisci' ordine.pk %}"
+        onsubmit="return confirm('Mettere in spedizione {{ n_spedibili }} righe (tutte quelle non bloccate, non in bolla e non già in spedizione)?')">{% csrf_token %}
+    <button class="btn btn-sm dm-az dm-az-testata dm-az-spedisci" title="Evade tutte le righe non bloccate, non in bolla e non già in spedizione">Spedisci</button>
+  </form>{% endif %}
   {% for t in transizioni %}
   <form method="post" action="{% url 'ordini:cambia_stato' ordine.pk %}"
         onsubmit="return confirm('Confermi: {{ t.etichetta|escapejs }}?')">{% csrf_token %}

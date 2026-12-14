@@ -390,6 +390,7 @@ html.dm-modo-reparto .dm-contenuto .table .btn.btn-sm.dm-az { --bs-btn-font-size
 .dm-az-a-SPE { --az-sfondo: #fff0d1; --az-testo: #8a4f00; --az-bordo: #f0cd86; }
 .dm-az-a-SPP { --az-sfondo: #ffe6c7; --az-testo: #9a4300; --az-bordo: #f3bf86; }
 .dm-az-a-CON { --az-sfondo: #dff3e7; --az-testo: #12693b; --az-bordo: #9fd5b5; }
+.btn.dm-az-spedisci { --az-sfondo: #ffb000; --az-testo: #3d2600; --az-bordo: #f29100; font-weight: 600; }
 .dm-az-a-ANN { --az-sfondo: #fde3e5; --az-testo: #b01f28; --az-bordo: #f2a9ae; }
 
 /* ==== Pulsanti di tutte le pagine: stesso stile leggibile dei pulsanti dell'ordine ====================

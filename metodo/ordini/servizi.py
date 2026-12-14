@@ -89,13 +89,47 @@ def cambia_stato(ordine_id: int, nuovo_stato: str, utente: Any) -> Ordine:
 
 
 def transizioni_ammesse(ordine: Ordine, utente: Any) -> list[stati.Transizione]:
-    """Pulsanti di stato dell'ordine: quelli permessi all'utente e previsti dal flusso del committente."""
+    """Pulsanti di stato dell'ordine: quelli permessi all'utente e previsti dal flusso del committente.
+    Il passaggio a «In spedizione» non è un pulsante: c'è «Spedisci» (``spedisci``), che evade le righe."""
     usa_lavorato = config.leggi("flusso.lavorato_con_mancanze", ordine.committente_id)
     return [
         t
         for t in stati.transizioni_possibili(ordine.stato)
-        if ha_permesso(utente, t.permesso) and (usa_lavorato or t.a != StatoOrdine.IN_LAVORAZIONE)
+        if ha_permesso(utente, t.permesso)
+        and (usa_lavorato or t.a != StatoOrdine.IN_LAVORAZIONE)
+        and t.a != StatoOrdine.IN_SPEDIZIONE
     ]
+
+
+STATI_SPEDIBILI = (StatoOrdine.INSERITO, StatoOrdine.IN_LAVORAZIONE, StatoOrdine.EVASIONE_PARZIALE)
+
+
+def righe_spedibili(ordine: Ordine) -> Any:
+    """Le righe che si possono evadere una per una: attive, non bloccate, non in bolla, non già in evasione."""
+    if ordine.stato not in STATI_SPEDIBILI:
+        return ordine.righe.none()
+    return ordine.righe.attive().filter(bloccata=False, bolla_emessa=False, in_evasione=False)
+
+
+@transaction.atomic
+def spedisci(ordine_id: int, utente: Any) -> int:
+    """«Spedisci»: evade insieme tutte le righe che si potrebbero evadere una per una (come «Evadi» su
+    ognuna); l'ordine va in evasione parziale e le righe compaiono in Consegna. → righe messe in evasione."""
+    if not ha_permesso(utente, F.ORDINI_RIGHE, F.ORDINI_STATO):
+        raise OperazioneNonConsentita("Non hai i permessi per questa operazione.")
+    ordine = _blocca_ordine(ordine_id)
+    if ordine.stato not in STATI_SPEDIBILI:
+        raise OperazioneNonConsentita(f"L'ordine è «{ordine.get_stato_display()}»: niente da spedire.")
+    from metodo.tracciatura.servizi import controlla_flusso
+
+    controlla_flusso(ordine, "SPE")
+    n = righe_spedibili(ordine).update(in_evasione=True)
+    if not n:
+        raise OperazioneNonConsentita("Nessuna riga da spedire: sono già in evasione, in bolla o bloccate.")
+    if ordine.stato != StatoOrdine.EVASIONE_PARZIALE:
+        ordine.stato = StatoOrdine.EVASIONE_PARZIALE
+        ordine.save()
+    return n
 
 
 # --------------------------------------------------------------------------- azioni sulle righe

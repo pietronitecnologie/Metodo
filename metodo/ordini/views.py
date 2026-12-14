@@ -204,6 +204,9 @@ def dettaglio(request: HttpRequest, pk: int) -> HttpResponse:
             ),
             "mostra_tutte": mostra_tutte,
             "transizioni": transizioni,
+            "n_spedibili": servizi.righe_spedibili(ordine).count()
+            if ha_permesso(request.user, F.ORDINI_RIGHE, F.ORDINI_STATO)
+            else 0,
             "storico": ordine.storico_scadenze.select_related("riga", "utente")[:50],
             "ore_teoriche": servizi.ore_teoriche(ordine),
             "totali": servizi.totali_per_unita(ordine.righe.attive()),
@@ -225,6 +228,18 @@ def stampa(request: HttpRequest, pk: int) -> HttpResponse:
         "ordini/stampa.html",
         {"ordine": ordine, "righe": righe, "totali": servizi.totali_per_unita(ordine.righe.attive())},
     )
+
+
+@require_POST
+@richiede_permesso(F.ORDINI_RIGHE, F.ORDINI_STATO)
+def spedisci(request: HttpRequest, pk: int) -> HttpResponse:
+    committenti.ordine_o_404(request, pk, Ordine.objects.all())
+    try:
+        n = servizi.spedisci(pk, request.user)
+        messages.success(request, f"{n} righe in spedizione.")
+    except servizi.OperazioneNonConsentita as exc:
+        messages.error(request, str(exc))
+    return redirect("ordini:dettaglio", pk=pk)
 
 
 @require_POST

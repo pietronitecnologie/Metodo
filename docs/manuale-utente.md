@@ -214,6 +214,11 @@ resa oraria), reparto e cliente. Sotto:
 | Annulla | Annulla la riga |
 | Dividi | Sposta una parte della quantità su una nuova riga dello stesso ordine, con una scadenza diversa |
 
+Il pulsante giallo/arancio **Spedisci**, in alto nel dettaglio dell'ordine, fa **Evadi** su tutte le righe che si
+potrebbero evadere una per una: attive, non bloccate, non già in bolla e non già in spedizione. Prima chiede
+conferma con il numero di righe. L'ordine va in *Evasione parziale* e le righe compaiono nella pagina Consegna.
+Compare solo se c'è almeno una riga da spedire (anche dopo una consegna parziale, per le righe rimaste).
+
 Una riga già inserita in una bolla non si modifica più; sugli ordini in spedizione o chiusi le righe le
 modifica solo chi ha il permesso di annullare gli ordini.
 

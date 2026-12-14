@@ -224,3 +224,30 @@ def test_stampa_ordine_e_metri(client, ordine, operatore):
     # Nella pagina: due colonne, Qtà e Metri; il cavo sta in Metri.
     assert '<th class="text-end">Qtà</th><th class="text-end">Metri</th>' in pagina
     assert '<td></td><td class="text-end fw-semibold text-nowrap">100</td>' in pagina
+
+
+def test_spedisci_evade_le_righe_evadibili(client, ordine, operatore):
+    from metodo.consegne.servizi import righe_consegnabili
+
+    r1, r2 = ordine.righe.order_by("n_riga")
+    r3 = RigaOrdine.objects.create(ordine=ordine, n_riga="0000003", articolo="ART-C", qta=Decimal(1), bloccata=True)
+    r4 = RigaOrdine.objects.create(ordine=ordine, n_riga="0000004", articolo="ART-D", qta=Decimal(1), bolla_emessa=True)
+    r5 = RigaOrdine.objects.create(
+        ordine=ordine, n_riga="0000005", articolo="ART-E", qta=Decimal(1), stato=StatoRiga.ANNULLATA
+    )
+    client.force_login(operatore)
+    pagina = client.get(ordine.get_absolute_url()).content.decode()
+    assert "dm-az-spedisci" in pagina and "Mettere in spedizione 2 righe" in pagina
+    assert 'value="SPE"' not in pagina  # il vecchio cambio di stato «Spedisci» non c'è più
+    r = client.post(f"/ordini/{ordine.pk}/spedisci/")
+    assert r.status_code == 302
+    ordine.refresh_from_db()
+    assert ordine.stato == StatoOrdine.EVASIONE_PARZIALE
+    evase = set(RigaOrdine.objects.filter(ordine=ordine, in_evasione=True).values_list("pk", flat=True))
+    assert evase == {r1.pk, r2.pk}  # non la bloccata, quella in bolla, quella annullata
+    assert {x.pk for x in righe_consegnabili(ordine)} == {r1.pk, r2.pk}
+    assert not {r3.pk, r4.pk, r5.pk} & evase
+    # Niente più da spedire: il pulsante sparisce e il servizio lo dice.
+    assert "dm-az-spedisci" not in client.get(ordine.get_absolute_url()).content.decode()
+    with pytest.raises(OperazioneNonConsentita, match="Nessuna riga"):
+        servizi.spedisci(ordine.pk, operatore)
