@@ -29,7 +29,6 @@ NOMI_GRUPPI = {
     "web": "Web (nginx / Apache) e certificati",
     "posta": "Posta",
     "database": "Database",
-    "django": "Applicazioni Django",
     "docker": "Docker",
 }
 SERVE_ROOT = "non verificato: serve sudo"

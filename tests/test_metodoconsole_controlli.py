@@ -15,7 +15,7 @@ import pytest
 CARTELLA = Path(__file__).resolve().parents[1] / "MetodoConsole"
 sys.path.insert(0, str(CARTELLA))
 
-from controlli import AREE, Contesto, base, database, django, docker, posta, registro, sicurezza, sistema, web  # noqa: E402
+from controlli import AREE, Contesto, base, database, docker, posta, registro, sicurezza, sistema, web  # noqa: E402
 
 _spec = importlib.util.spec_from_file_location("metodoconsole", CARTELLA / "metodoconsole.py")
 mc = importlib.util.module_from_spec(_spec)
@@ -214,48 +214,6 @@ def test_postgresql_controlli(monkeypatch):
 
 
 # --------------------------------------------------------------------------------------------- django
-def test_django_letture(tmp_path):
-    assert django.leggi_ambiente("# c\nexport DEBUG=False\nSECRET_KEY='abc=def'\nVUOTA=\n") == {
-        "DEBUG": "False",
-        "SECRET_KEY": "abc=def",
-        "VUOTA": "",
-    }
-    uscita = (
-        "System check identified some issues:\n\nWARNINGS:\n?: (security.W018) You should not have DEBUG set to True\n"
-        "?: (security.W004) You have not set a value for SECURE_HSTS_SECONDS.\n\n"
-        "System check identified 2 issues (0 silenced).\n"
-    )
-    assert django.leggi_check(uscita) == (["security.W018", "security.W004"], 2)
-    assert django.FINE_DJANGO["4.2"] == "2026-04" and django.FINE_PYTHON["3.10"] == "2026-10"
-
-
-def test_django_da_unita_systemd(tmp_path, monkeypatch):
-    (tmp_path / "app").mkdir()
-    (tmp_path / "app" / "manage.py").write_text("")
-    venv = tmp_path / "venv" / "bin"
-    venv.mkdir(parents=True)
-    (venv / "python").write_text("")
-    env = tmp_path / "app.env"
-    env.write_text("DJANGO_SETTINGS_MODULE=progetto.settings\n")
-    mostra = {
-        "ExecStart": (
-            f"{{ path={venv}/gunicorn ; argv[]={venv}/gunicorn --workers 3 --bind unix:/run/app.sock "
-            "progetto.wsgi ; ignore_errors=no }"
-        ),
-        "WorkingDirectory": str(tmp_path / "app"),
-        "User": "www-data",
-        "Environment": "LANG=it_IT.UTF-8",
-        "EnvironmentFiles": f"{env} (ignore_errors=no)",
-    }
-    monkeypatch.setattr(django, "systemctl_show", lambda unita, *p: mostra)
-    a = django.da_unita("gunicorn_app.service")
-    assert a.cartella == tmp_path / "app" and a.python == str(venv / "python") and a.utente == "www-data"
-    assert a.socket == "/run/app.sock" and a.ambiente == {
-        "LANG": "it_IT.UTF-8",
-        "DJANGO_SETTINGS_MODULE": "progetto.settings",
-    }
-    mostra["ExecStart"] = "{ path=/usr/sbin/nginx ; argv[]=/usr/sbin/nginx -g daemon on; ; ignore_errors=no }"
-    assert django.da_unita("nginx.service") is None
 
 
 # --------------------------------------------------------------------------------------------- docker
