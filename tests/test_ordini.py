@@ -217,6 +217,10 @@ def test_stampa_ordine_e_metri(client, ordine, operatore):
     righe = list(ws.values)
     intestazione = righe[0]
     cavo = next(r for r in righe if r[0] == "CAVO-1")
-    assert cavo[intestazione.index("U.M.")] == "m" and cavo[intestazione.index("Metri")] == 100
-    assert cavo[intestazione.index("Pezzi")] is None
-    assert righe[-1][0] == "Totale" and righe[-1][7:9] == (15, 100)
+    assert cavo[intestazione.index("Metri")] == 100 and cavo[intestazione.index("Qtà")] is None
+    art_a = next(r for r in righe if r[0] == "ART-A")
+    assert art_a[intestazione.index("Qtà")] == 10 and art_a[intestazione.index("Metri")] is None
+    assert righe[-1][0] == "Totale" and righe[-1][5:7] == (15, 100)
+    # Nella pagina: due colonne, Qtà e Metri; il cavo sta in Metri.
+    assert '<th class="text-end">Qtà</th><th class="text-end">Metri</th>' in pagina
+    assert '<td></td><td class="text-end fw-semibold text-nowrap">100</td>' in pagina

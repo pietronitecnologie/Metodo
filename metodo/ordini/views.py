@@ -136,7 +136,7 @@ def _excel_articoli(righe) -> HttpResponse:  # type: ignore[no-untyped-def]
     wb = Workbook()
     ws = wb.active
     ws.title = "Articoli"
-    # Quantità anche divisa in Pezzi e Metri: sommando la colonna giusta, un cavo da 100 m vale 100 metri.
+    # Due colonne, come nella pagina: Qtà (pezzi) e Metri (articoli a metri): un cavo da 100 m vale 100 metri.
     ws.append(
         [
             "Articolo",
@@ -144,9 +144,7 @@ def _excel_articoli(righe) -> HttpResponse:  # type: ignore[no-untyped-def]
             "Descrizione",
             "Ordine",
             "Riga",
-            "Quantità",
-            "U.M.",
-            "Pezzi",
+            "Qtà",
             "Metri",
             "Scadenza",
             "Stato ordine",
@@ -169,8 +167,6 @@ def _excel_articoli(righe) -> HttpResponse:  # type: ignore[no-untyped-def]
                 r.descrizione or "",
                 r.ordine.codice,
                 r.n_riga,
-                qta,
-                "m" if a_metri else "pz",
                 None if a_metri else qta,
                 qta if a_metri else None,
                 r.data_scadenza,
@@ -178,7 +174,7 @@ def _excel_articoli(righe) -> HttpResponse:  # type: ignore[no-untyped-def]
             ]
         )
     ws.append([])
-    ws.append(["Totale", "", "", "", "", None, "", pezzi, metri])
+    ws.append(["Totale", "", "", "", "", pezzi, metri])
     for c in ws[ws.max_row]:
         c.font = Font(bold=True)
     buf = io.BytesIO()

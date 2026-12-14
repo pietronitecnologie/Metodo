@@ -26,11 +26,12 @@ from typing import Any
 from django.contrib.auth.models import User
 from django.utils import timezone
 
-from metodo.anagrafica.models import Articolo, Tabulato, UnitaMisura
+from metodo.anagrafica.models import Articolo, Tabulato
 from metodo.comunicazioni.models import Lato, LetturaNota, Nota, Visibilita
 from metodo.consegne.models import DDT, Consegna, RigaConsegnata
 from metodo.core.models import Reparto
 from metodo.core.permessi import GRUPPI_METODO, applica_profilo
+from metodo.magazzino.servizi import um_da_documento
 from metodo.ordini.models import (
     Ordine,
     OrigineModificaScadenza,
@@ -370,7 +371,7 @@ class Importatore:
                 codice=codice,
                 descrizione=_testo(a.get("description")),
                 reparto=self.reparti.get(a.get("location_id")),
-                um=a.get("um") if a.get("um") in UnitaMisura.values else UnitaMisura.PEZZI,
+                um=um_da_documento(a.get("um")),
                 prezzo_riferimento=_decimale(a.get("prezzo")),
                 prezzo_ricalcolato=_decimale(a.get("prezzo_ricalcolato")),
                 data_prezzo=a.get("data_prezzo"),

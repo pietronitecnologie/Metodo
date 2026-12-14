@@ -176,9 +176,8 @@ pagina direttamente (link, nuova scheda) porta all'elenco della sezione.
 degli ordini trovati: **articolo** (prima colonna), descrizione, **ordine** (clic per aprirlo), **numero di riga**
 nell'ordine, quantità, scadenza e stato. Con il filtro *Articolo* restano solo le righe di quell'articolo (basta
 una parte del codice). Gli articoli a **metri** (unità di misura *Metri* nell'anagrafica articoli, es. i cavi)
-mostrano la quantità in metri («100 m») e si contano a parte: in alto il totale delle righe, dei pezzi e dei metri.
-**Excel** scarica l'elenco con le colonne *U.M.*, *Pezzi* e *Metri* (la quantità finisce in una delle due) e una
-riga di totale in fondo.
+hanno la quantità nella colonna **Metri**, gli altri nella colonna **Qtà**: in alto il totale delle righe, dei pezzi
+e dei metri. **Excel** scarica l'elenco con le stesse due colonne e una riga di totale in fondo.
 
 ### Stati dell'ordine
 

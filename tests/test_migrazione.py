@@ -51,7 +51,7 @@ INSERT INTO auth_user_groups (user_id, group_id) VALUES (1,1),(2,2),(2,3);
 INSERT INTO "Plan_locpath" VALUES (1,'GK01-PLS');
 INSERT INTO "Plan_location" VALUES (1,'Pulsanti',1,1);
 INSERT INTO "Prod_anagrafica" VALUES (1,'ART-A',null,'EA',0.26,'',  '0',null,null,true),
-  (2,'ART-A',1,'EA',0.26,'Pulsante rosso','2',null,null,false),(3,'ART-C',null,'M',null,null,'x',null,null,null);
+  (2,'ART-A',1,'EA',0.26,'Pulsante rosso','2',null,null,false),(3,'ART-C',null,'mt',null,null,'x',null,null,null);
 -- ordine 4300 duplicato (appendice '0' e NULL sono la stessa chiave); 4301 con anno a 2 cifre
 INSERT INTO "Prod_ordine" VALUES
   (10,null,'2024-03-01','2024-04-02','ANN','NRM','ASM',null,'0004300','2024','00040','0'),
@@ -151,7 +151,7 @@ def test_migrazione_completa(metodo_db):
 
     a = Articolo.objects.get(codice="ART-A")
     assert (a.descrizione, a.reparto.codice, a.tabulato, a.nuovo) == ("Pulsante rosso", "GK01-PLS", 2, False)
-    assert Articolo.objects.get(codice="ART-C").um == "M"
+    assert Articolo.objects.get(codice="ART-C").um == "M"  # «mt» in Metodo v1 = metri
 
     # DDT
     rc = RigaConsegnata.objects.get()

@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING, Any
 
 from django.utils import timezone
 
-from metodo.anagrafica.models import Articolo, UnitaMisura
+from metodo.anagrafica.models import Articolo
 from metodo.magazzino import formati_ddt
 from metodo.magazzino.models import (
     Componente,
@@ -33,6 +33,7 @@ from metodo.magazzino.models import (
     RichiestaMateriale,
     normalizza_codice,
 )
+from metodo.magazzino.servizi import um_da_documento
 
 if TYPE_CHECKING:
     from .importatore import Importatore
@@ -120,7 +121,7 @@ class ImportatoreMagazzino:
                 codice=codice,
                 variante=variante,
                 descrizione=_testo(c.get("descrizione")),
-                um=c.get("um") if c.get("um") in UnitaMisura.values else UnitaMisura.PEZZI,
+                um=um_da_documento(c.get("um")),
                 prezzo_medio=prezzo if prezzo is not None and prezzo >= 0 else None,
                 fornitore=_testo(c.get("fornitore"))[:100],
                 note=_testo(c.get("note")),
@@ -318,7 +319,7 @@ class ImportatoreMagazzino:
                 distinta=distinta,
                 componente=componente,
                 quantita=qta,
-                um=c.get("um") if c.get("um") in UnitaMisura.values else UnitaMisura.PEZZI,
+                um=um_da_documento(c.get("um")),
                 posizione=posizioni[distinta.pk],
                 note=_testo(c.get("note")),
             )
