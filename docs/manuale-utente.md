@@ -162,6 +162,10 @@ premi **Cerca** (o Invio).
   clic sullo stesso 🔖, oppure tutti insieme uscendo da Metodo. Se un ordine segnato è in un'altra pagina
   dell'elenco, in alto compare il link per andarci.
 
+Nel dettaglio dell'ordine, **Stampa** apre in una nuova scheda la pagina di stampa con solo l'intestazione
+dell'ordine e le righe attive (articolo, descrizione, quantità in pezzi o metri, scadenza; il prezzo solo a chi
+può vederlo) e apre subito la stampa del sistema, da cui si può anche **salvare in PDF**.
+
 Il pulsante **←** in alto nelle pagine (ordine, DDT, anagrafiche…) torna alla **pagina da cui sei
 arrivato**, con i filtri com'erano, qualunque fosse: elenco ordini, agenda, report, un altro ordine. Se apri la
 pagina direttamente (link, nuova scheda) porta all'elenco della sezione.
@@ -171,7 +175,10 @@ pagina direttamente (link, nuova scheda) porta all'elenco della sezione.
 **Produzione → Ricerca articoli** usa gli stessi filtri dell'elenco ordini ma mostra una riga per ogni articolo
 degli ordini trovati: **articolo** (prima colonna), descrizione, **ordine** (clic per aprirlo), **numero di riga**
 nell'ordine, quantità, scadenza e stato. Con il filtro *Articolo* restano solo le righe di quell'articolo (basta
-una parte del codice). In alto il totale delle righe e dei pezzi; **Excel** scarica l'elenco.
+una parte del codice). Gli articoli a **metri** (unità di misura *Metri* nell'anagrafica articoli, es. i cavi)
+mostrano la quantità in metri («100 m») e si contano a parte: in alto il totale delle righe, dei pezzi e dei metri.
+**Excel** scarica l'elenco con le colonne *U.M.*, *Pezzi* e *Metri* (la quantità finisce in una delle due) e una
+riga di totale in fondo.
 
 ### Stati dell'ordine
 

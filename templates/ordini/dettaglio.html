@@ -5,6 +5,7 @@
   {% url 'ordini:lista' as url_indietro %}{% include "_indietro.html" with url=url_indietro etichetta="Ordini" classi="dm-az dm-az-testata dm-az-annulla" %}
   <h1 class="h4 mb-0 me-auto" data-dm-menu="ordine" data-dm-id="{{ ordine.pk }}" data-dm-codice="{{ ordine.codice_breve }}">Ordine {{ ordine.codice_breve }}
     <span class="align-middle dm-stato dm-stato-{{ ordine.stato }}">{{ ordine.get_stato_display }}</span></h1>
+  <a class="btn btn-sm dm-az dm-az-testata" href="{% url 'ordini:stampa' ordine.pk %}" target="_blank" title="Stampa intestazione e righe dell'ordine (anche in PDF)">Stampa</a>
   {% if perms.core.ticket_aprire or perms.core.ticket_gestire %}<a class="btn btn-sm dm-az dm-az-testata" href="{% url 'ticket:nuovo' %}?ordine={{ ordine.pk }}" title="Apri un ticket su questo ordine">+ Ticket</a>{% endif %}
   {% for t in transizioni %}
   <form method="post" action="{% url 'ordini:cambia_stato' ordine.pk %}"
@@ -23,7 +24,7 @@
         <div class="col-6 col-md-3"><div class="text-muted">Scadenza</div>{{ ordine.data_scadenza|date:"d/m/Y"|default:"—" }}</div>
         <div class="col-6 col-md-3"><div class="text-muted">Consegna</div>{{ ordine.data_consegna|date:"d/m/Y"|default:"—" }}</div>
         <div class="col-6 col-md-3"><div class="text-muted">Inserito il</div>{{ ordine.creato_il|date:"d/m/Y H:i" }}</div>
-        <div class="col-6 col-md-3"><div class="text-muted">Pezzi</div>{{ totale_pezzi|floatformat:"-3" }}</div>
+        <div class="col-6 col-md-3"><div class="text-muted">{% if totali.metri and not totali.pezzi %}Metri{% else %}Pezzi{% endif %}</div>{% if totali.pezzi or not totali.metri %}{{ totali.pezzi|floatformat:"-3" }}{% endif %}{% if totali.metri %}{% if totali.pezzi %} · {% endif %}{{ totali.metri|floatformat:"-3" }} m{% endif %}</div>
         <div class="col-6 col-md-3"><div class="text-muted">Tempo teorico</div>{% if ore_teoriche is not None %}{{ ore_teoriche }} h{% else %}<span class="text-warning">resa oraria non configurata</span>{% endif %}</div>
         <div class="col-6 col-md-3"><div class="text-muted">Reparto</div>{{ ordine.reparto|default:ordine.reparto_da_appendice|default:"—" }}</div>
         <div class="col-6 col-md-3"><div class="text-muted">Cliente committente</div><span class="dm-committente-colore" style="background: {{ ordine.committente.colore }}"></span> {{ ordine.committente.nome }}{% if ordine.cliente %} <span class="text-muted small">· cod. {{ ordine.cliente }}</span>{% endif %}</div>

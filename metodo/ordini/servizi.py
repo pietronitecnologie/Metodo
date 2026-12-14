@@ -280,3 +280,22 @@ def ore_teoriche(ordine: Ordine) -> Decimal | None:
 
 def totale_pezzi(ordine: Ordine) -> Decimal:
     return ordine.righe.attive().aggregate(t=Sum("qta"))["t"] or Decimal(0)
+
+
+def totali_per_unita(righe: Any) -> dict[str, Decimal]:
+    """Quantità separate per unità di misura dell'articolo: {"pezzi": …, "metri": …}. Una riga di cavo da 100 m
+    vale 100 metri, non 100 pezzi."""
+    from django.db.models import Q
+
+    from metodo.anagrafica.models import UnitaMisura
+    from metodo.anagrafica.servizi import um_subquery
+
+    t = (
+        righe.annotate(um_art=um_subquery())
+        .order_by()
+        .aggregate(
+            pezzi=Sum("qta", filter=~Q(um_art=UnitaMisura.METRI)),
+            metri=Sum("qta", filter=Q(um_art=UnitaMisura.METRI)),
+        )
+    )
+    return {"pezzi": t["pezzi"] or Decimal(0), "metri": t["metri"] or Decimal(0)}

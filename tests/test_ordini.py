@@ -190,3 +190,33 @@ def test_endpoint_selezione(client, operatore, db):
     r = client.get(url, {"campo": "ordine", "ordine_cerca": "4300"})
     assert r.status_code == 200 and "data-dm-ordine-pk" in r.content.decode() and "T1" in r.content.decode()
     assert "Nessun ordine" in client.get(url, {"ordine_cerca": "999"}).content.decode()
+
+
+# =========================================================================== stampa e articoli a metri
+def test_stampa_ordine_e_metri(client, ordine, operatore):
+    import io
+
+    from openpyxl import load_workbook
+
+    from metodo.anagrafica.models import Articolo, UnitaMisura
+
+    Articolo.objects.create(codice="CAVO-1", descrizione="Cavo", um=UnitaMisura.METRI)
+    RigaOrdine.objects.create(ordine=ordine, n_riga="0000003", articolo="CAVO-1", qta=Decimal(100))
+    assert servizi.totali_per_unita(ordine.righe.attive()) == {"pezzi": Decimal(15), "metri": Decimal(100)}
+    client.force_login(operatore)
+    dettaglio = client.get(ordine.get_absolute_url()).content.decode()
+    assert f'href="/ordini/{ordine.pk}/stampa/" target="_blank"' in dettaglio and "100 m" in dettaglio
+    stampa = client.get(f"/ordini/{ordine.pk}/stampa/").content.decode()
+    assert "window.print()" in stampa and "CAVO-1" in stampa and "100 m" in stampa and "15 pz" in stampa
+    assert "Storico scadenze" not in stampa and "Prezzo" not in stampa  # solo intestazione e righe
+    # Ricerca articoli: i metri si contano a parte, anche nell'Excel (colonne Pezzi e Metri).
+    pagina = client.get("/ordini/articoli/", {"anno": 2026}).content.decode()
+    assert "15 pezzi · 100 metri" in pagina
+    x = client.get("/ordini/articoli/", {"anno": 2026, "formato": "xlsx"})
+    ws = load_workbook(io.BytesIO(x.content)).active
+    righe = list(ws.values)
+    intestazione = righe[0]
+    cavo = next(r for r in righe if r[0] == "CAVO-1")
+    assert cavo[intestazione.index("U.M.")] == "m" and cavo[intestazione.index("Metri")] == 100
+    assert cavo[intestazione.index("Pezzi")] is None
+    assert righe[-1][0] == "Totale" and righe[-1][7:9] == (15, 100)

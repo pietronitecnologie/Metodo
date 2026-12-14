@@ -7,7 +7,8 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_GET, require_POST
 
-from metodo.anagrafica.servizi import descrizione_subquery
+from metodo.anagrafica.models import UnitaMisura
+from metodo.anagrafica.servizi import descrizione_subquery, um_subquery
 from metodo.committenti import servizi as committenti
 from metodo.comunicazioni import servizi as note
 from metodo.core.permessi import F, ha_permesso, richiede_permesso
@@ -102,12 +103,15 @@ def articoli(request: HttpRequest) -> HttpResponse:
             righe = righe.filter(articolo__icontains=form.cleaned_data["articolo"].strip())
     righe = (
         righe.select_related("ordine")
-        .annotate(descrizione=descrizione_subquery())
+        .annotate(descrizione=descrizione_subquery(), um=um_subquery())
         .order_by("articolo", "variante", "data_scadenza", "ordine__numero", "n_riga")
     )
     if request.GET.get("formato") == "xlsx":
         return _excel_articoli(righe[:50000])
-    totali = righe.aggregate(pezzi=Sum("qta"), articoli=Count("articolo", distinct=True))
+    totali = {
+        **servizi.totali_per_unita(righe),
+        "articoli": righe.aggregate(n=Count("articolo", distinct=True))["n"],
+    }
     template = "ordini/_tabella_articoli.html" if request.htmx else "ordini/articoli.html"
     return render(
         request,
@@ -116,7 +120,8 @@ def articoli(request: HttpRequest) -> HttpResponse:
             "form": form,
             "filtri_attivi": filtri_attivi,
             "pagina": Paginator(righe, 100).get_page(request.GET.get("pagina")),
-            "totale_pezzi": totali["pezzi"] or 0,
+            "totale_pezzi": totali["pezzi"],
+            "totale_metri": totali["metri"],
             "n_articoli": totali["articoli"],
         },
     )
@@ -131,10 +136,32 @@ def _excel_articoli(righe) -> HttpResponse:  # type: ignore[no-untyped-def]
     wb = Workbook()
     ws = wb.active
     ws.title = "Articoli"
-    ws.append(["Articolo", "Variante", "Descrizione", "Ordine", "Riga", "Quantità", "Scadenza", "Stato ordine"])
+    # Quantità anche divisa in Pezzi e Metri: sommando la colonna giusta, un cavo da 100 m vale 100 metri.
+    ws.append(
+        [
+            "Articolo",
+            "Variante",
+            "Descrizione",
+            "Ordine",
+            "Riga",
+            "Quantità",
+            "U.M.",
+            "Pezzi",
+            "Metri",
+            "Scadenza",
+            "Stato ordine",
+        ]
+    )
     for c in ws[1]:
         c.font = Font(bold=True)
+    pezzi = metri = 0.0
     for r in righe:
+        qta = float(r.qta)
+        a_metri = r.um == UnitaMisura.METRI
+        if a_metri:
+            metri += qta
+        else:
+            pezzi += qta
         ws.append(
             [
                 r.articolo,
@@ -142,11 +169,18 @@ def _excel_articoli(righe) -> HttpResponse:  # type: ignore[no-untyped-def]
                 r.descrizione or "",
                 r.ordine.codice,
                 r.n_riga,
-                float(r.qta),
+                qta,
+                "m" if a_metri else "pz",
+                None if a_metri else qta,
+                qta if a_metri else None,
                 r.data_scadenza,
                 r.ordine.get_stato_display(),
             ]
         )
+    ws.append([])
+    ws.append(["Totale", "", "", "", "", None, "", pezzi, metri])
+    for c in ws[ws.max_row]:
+        c.font = Font(bold=True)
     buf = io.BytesIO()
     wb.save(buf)
     risposta = HttpResponse(
@@ -176,10 +210,24 @@ def dettaglio(request: HttpRequest, pk: int) -> HttpResponse:
             "transizioni": transizioni,
             "storico": ordine.storico_scadenze.select_related("riga", "utente")[:50],
             "ore_teoriche": servizi.ore_teoriche(ordine),
-            "totale_pezzi": servizi.totale_pezzi(ordine),
+            "totali": servizi.totali_per_unita(ordine.righe.attive()),
             "note": note.note_visibili(ordine, request.user),
             "form_scadenza": CambiaScadenzaForm(initial={"nuova": ordine.data_scadenza}),
         },
+    )
+
+
+@require_GET
+@richiede_permesso(F.ORDINI_VEDERE)
+def stampa(request: HttpRequest, pk: int) -> HttpResponse:
+    """L'ordine da stampare: solo l'intestazione e le righe attive; la pagina apre la stampa del sistema
+    (da cui si può anche salvare in PDF)."""
+    ordine = committenti.ordine_o_404(request, pk, Ordine.objects.select_related("reparto", "committente"))
+    righe = ordine.righe.attive().annotate(descrizione=descrizione_subquery(), um=um_subquery())
+    return render(
+        request,
+        "ordini/stampa.html",
+        {"ordine": ordine, "righe": righe, "totali": servizi.totali_per_unita(ordine.righe.attive())},
     )
 
 

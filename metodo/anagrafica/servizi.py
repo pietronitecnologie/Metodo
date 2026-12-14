@@ -8,7 +8,7 @@ from django.db.models import OuterRef, Subquery
 from metodo.configurazione import servizi as config
 from metodo.core.models import Reparto
 
-from .models import Articolo
+from .models import Articolo, UnitaMisura
 
 
 def registra_articoli(codici: Iterable[str], committente: Any = None) -> int:
@@ -34,6 +34,17 @@ def sincronizza_da_righe() -> int:
     from metodo.ordini.models import RigaOrdine
 
     return registra_articoli(RigaOrdine.objects.values_list("articolo", flat=True).distinct())
+
+
+def um_subquery() -> Any:
+    """Unità di misura dell'articolo (``EA`` pezzi, ``M`` metri) per ``.annotate(um=...)`` sulle righe d'ordine;
+    articolo non in anagrafica = pezzi."""
+    from django.db.models import Value
+    from django.db.models.functions import Coalesce
+
+    return Coalesce(
+        Subquery(Articolo.objects.filter(codice=OuterRef("articolo")).values("um")[:1]), Value(UnitaMisura.PEZZI)
+    )
 
 
 def descrizione_subquery() -> Subquery:
