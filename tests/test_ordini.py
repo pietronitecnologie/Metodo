@@ -62,9 +62,23 @@ def test_azioni_riga_non_toccano_lo_stato_ordine(ordine, operatore):
 
 
 def test_evadi_porta_l_ordine_in_evasione_parziale(ordine, operatore):
-    servizi.azione_riga(ordine.righe.first().pk, "evadi", operatore)
+    r1, r2 = ordine.righe.order_by("n_riga")
+    servizi.azione_riga(r1.pk, "evadi", operatore)
     ordine.refresh_from_db()
     assert ordine.stato == StatoOrdine.EVASIONE_PARZIALE
+    # Evasa anche l'ultima riga non evasa: niente resta fuori, l'ordine va in spedizione.
+    servizi.azione_riga(r2.pk, "evadi", operatore)
+    ordine.refresh_from_db()
+    assert ordine.stato == StatoOrdine.IN_SPEDIZIONE
+
+
+def test_spedisci_tutto_evaso_o_in_bolla_va_in_spedizione(ordine, operatore):
+    r1, _r2 = ordine.righe.order_by("n_riga")
+    RigaOrdine.objects.filter(pk=r1.pk).update(bolla_emessa=True)
+    RigaOrdine.objects.create(ordine=ordine, n_riga="0000003", articolo="X", qta=Decimal(1), stato=StatoRiga.ANNULLATA)
+    assert servizi.spedisci(ordine.pk, operatore) == 1
+    ordine.refresh_from_db()
+    assert ordine.stato == StatoOrdine.IN_SPEDIZIONE
 
 
 def test_annulla_riga_solo_admin(ordine, operatore, amministratore):

@@ -104,6 +104,13 @@ def transizioni_ammesse(ordine: Ordine, utente: Any) -> list[stati.Transizione]:
 STATI_SPEDIBILI = (StatoOrdine.INSERITO, StatoOrdine.IN_LAVORAZIONE, StatoOrdine.EVASIONE_PARZIALE)
 
 
+def stato_dopo_evasione(ordine: Ordine) -> str:
+    """Dopo aver messo delle righe in evasione: «In spedizione» se non resta fuori niente (tutte le righe attive
+    non ancora in bolla sono in evasione), altrimenti «Evasione parziale» (es. righe bloccate o non evase)."""
+    resta_fuori = ordine.righe.attive().filter(bolla_emessa=False, in_evasione=False).exists()
+    return StatoOrdine.EVASIONE_PARZIALE if resta_fuori else StatoOrdine.IN_SPEDIZIONE
+
+
 def righe_spedibili(ordine: Ordine) -> Any:
     """Le righe che si possono evadere una per una: attive, non bloccate, non in bolla, non già in evasione."""
     if ordine.stato not in STATI_SPEDIBILI:
@@ -114,7 +121,8 @@ def righe_spedibili(ordine: Ordine) -> Any:
 @transaction.atomic
 def spedisci(ordine_id: int, utente: Any) -> int:
     """«Spedisci»: evade insieme tutte le righe che si potrebbero evadere una per una (come «Evadi» su
-    ognuna); l'ordine va in evasione parziale e le righe compaiono in Consegna. → righe messe in evasione."""
+    ognuna) e le righe compaiono in Consegna. L'ordine va «In spedizione» se non resta fuori niente, altrimenti
+    in evasione parziale. → righe messe in evasione."""
     if not ha_permesso(utente, F.ORDINI_RIGHE, F.ORDINI_STATO):
         raise OperazioneNonConsentita("Non hai i permessi per questa operazione.")
     ordine = _blocca_ordine(ordine_id)
@@ -126,8 +134,9 @@ def spedisci(ordine_id: int, utente: Any) -> int:
     n = righe_spedibili(ordine).update(in_evasione=True)
     if not n:
         raise OperazioneNonConsentita("Nessuna riga da spedire: sono già in evasione, in bolla o bloccate.")
-    if ordine.stato != StatoOrdine.EVASIONE_PARZIALE:
-        ordine.stato = StatoOrdine.EVASIONE_PARZIALE
+    nuovo = stato_dopo_evasione(ordine)
+    if ordine.stato != nuovo:
+        ordine.stato = nuovo
         ordine.save()
     return n
 
@@ -176,9 +185,11 @@ def azione_riga(riga_id: int, azione: str, utente: Any) -> RigaOrdine:
         riga.bloccata = False
         riga.in_evasione = True
         riga.save()
-        if ordine.stato in (StatoOrdine.INSERITO, StatoOrdine.IN_LAVORAZIONE):
-            ordine.stato = StatoOrdine.EVASIONE_PARZIALE
-            ordine.save()
+        if ordine.stato in STATI_SPEDIBILI:
+            nuovo = stato_dopo_evasione(ordine)
+            if ordine.stato != nuovo:
+                ordine.stato = nuovo
+                ordine.save()
     elif azione == "blocca":
         riga.in_evasione = False
         riga.bloccata = True

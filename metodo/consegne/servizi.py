@@ -15,7 +15,7 @@ from metodo.comunicazioni import email
 from metodo.configurazione import servizi as config
 from metodo.core.permessi import F, ha_permesso
 from metodo.ordini.models import Ordine, RigaOrdine, StatoOrdine
-from metodo.ordini.servizi import OperazioneNonConsentita
+from metodo.ordini.servizi import OperazioneNonConsentita, stato_dopo_evasione
 from metodo.tracciati import dati, linguaggio
 
 from .models import DDT, Consegna, RigaConsegnata
@@ -135,8 +135,9 @@ def consegna(
             r.bolla_emessa, r.in_evasione, r.data_consegna = True, False, oggi
             r.save()
         if o.righe.attive().filter(bolla_emessa=False).exists():
-            # Restano righe (bloccate o non evase): l'ordine resta/diventa in evasione parziale.
-            o.stato = StatoOrdine.EVASIONE_PARZIALE
+            # Restano righe: in evasione parziale se qualcuna non è evasa (bloccata o non evasa),
+            # altrimenti resta in spedizione.
+            o.stato = stato_dopo_evasione(o)
         else:
             o.stato, o.data_consegna = StatoOrdine.CONSEGNATO, oggi
         o.save()
