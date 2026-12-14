@@ -6,7 +6,7 @@
   <a class="btn btn-sm btn-outline-secondary" href="{% url 'importazione:pagina' %}">Importazione ordini</a>
 </div>
 <p class="small text-muted">Cosa ha fatto l'applicazione da sola: lettura della casella ordini, importazione dei file, lavori programmati,
-email in uscita, prelievo e allineamento dal vecchio Metodo. Serve a capire se le importazioni funzionano.</p>
+email in uscita (scegliendo l'area «Email in uscita» si vedono tutte le email, inviate o no). Serve a capire se le importazioni funzionano.</p>
 
 <div class="row g-2 mb-3 small">
   <div class="col-6 col-md-3"><div class="card card-body py-2 {% if errori_24 %}border-danger{% endif %}"><div class="text-muted">Errori nelle ultime 24 ore</div><div class="fs-5 fw-semibold {% if errori_24 %}text-danger{% endif %}">{{ errori_24 }}</div></div></div>
@@ -43,5 +43,5 @@ email in uscita, prelievo e allineamento dal vecchio Metodo. Serve a capire se l
   <div class="form-check ms-2 mb-1"><input class="form-check-input" type="checkbox" id="r-auto" checked
     onchange="document.getElementById('tabella-registro').toggleAttribute('data-ferma', !this.checked)"><label class="form-check-label small" for="r-auto">Aggiorna da solo</label></div>
 </form>
-<div id="tabella-registro" hx-get="{{ request.get_full_path }}" hx-trigger="every 60s [!this.hasAttribute('data-ferma')]" hx-swap="innerHTML">{% include "registro/_tabella.html" %}</div>
+<div id="tabella-registro" hx-get="{{ request.get_full_path }}" hx-trigger="every 60s [!this.hasAttribute('data-ferma')]" hx-swap="innerHTML">{% if email %}{% include "registro/_email.html" %}{% else %}{% include "registro/_tabella.html" %}{% endif %}</div>
 {% endblock %}

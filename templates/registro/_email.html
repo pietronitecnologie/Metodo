@@ -1,0 +1,13 @@
+<div class="small mb-1">{{ pagina.paginator.count }} email{% if da_inviare %} · <span class="text-danger">{{ da_inviare }} non ancora inviate in tutto</span>{% endif %}</div>
+<div class="table-responsive"><table class="table table-sm bg-white align-middle small">
+  <thead><tr><th>Creata</th><th>Stato</th><th>Inviata</th><th>Oggetto</th><th>Destinatari</th></tr></thead>
+  <tbody>{% for e in pagina %}<tr class="{% if e.stato == 'FAL' %}table-danger{% elif e.stato == 'ERR' or e.stato == 'CODA' %}table-warning{% endif %}">
+    <td class="text-nowrap">{{ e.creata_il|date:"d/m/Y H:i:s" }}</td>
+    <td class="text-nowrap">{% if e.stato == 'INV' %}<span class="badge text-bg-success">Inviata</span>{% elif e.stato == 'CODA' %}<span class="badge text-bg-secondary">In coda</span>{% elif e.stato == 'ERR' %}<span class="badge text-bg-warning">Errore, si riprova</span>{% else %}<span class="badge text-bg-danger">Fallita</span>{% endif %}{% if e.tentativi > 1 %} <span class="text-muted">({{ e.tentativi }} tentativi)</span>{% endif %}</td>
+    <td class="text-nowrap">{{ e.inviata_il|date:"d/m/Y H:i:s"|default:"—" }}</td>
+    <td>{% if e.ultimo_errore %}<details><summary>{{ e.oggetto }}</summary><pre class="small mb-1 mt-1 p-2 bg-light border rounded" style="white-space: pre-wrap">{{ e.ultimo_errore }}</pre></details>{% else %}{{ e.oggetto }}{% endif %}
+      {% if e.ordine_id %}<a class="ms-1" href="{% url 'ordini:dettaglio' e.ordine_id %}">ordine</a>{% endif %}</td>
+    <td>{{ e.destinatari|join:", " }}{% if e.cc %}<div class="text-muted">cc {{ e.cc|join:", " }}</div>{% endif %}</td>
+  </tr>{% empty %}<tr><td colspan="5" class="text-center text-muted py-4">Nessuna email con questi filtri.</td></tr>{% endfor %}</tbody>
+</table></div>
+{% include "_paginazione_filtri.html" %}

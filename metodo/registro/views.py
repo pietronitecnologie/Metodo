@@ -83,6 +83,8 @@ def stato_caselle() -> list[Any]:
 def pagina(request: HttpRequest) -> HttpResponse:
     g = request.GET
     giorni = int(g["giorni"]) if g.get("giorni", "").isdigit() else 7
+    if g.get("area") == Area.EMAIL:
+        return _pagina_email(request, giorni)
     qs = Attivita.objects.filter(momento__gte=timezone.now() - dt.timedelta(days=giorni))
     if g.get("area") in Area.values:
         qs = qs.filter(area=g["area"])
@@ -101,6 +103,10 @@ def pagina(request: HttpRequest) -> HttpResponse:
     }
     if request.htmx:
         return render(request, "registro/_tabella.html", contesto)
+    return _pagina_intera(request, contesto)
+
+
+def _pagina_intera(request: HttpRequest, contesto: dict[str, Any]) -> HttpResponse:
     ultime_24 = Attivita.objects.filter(momento__gte=timezone.now() - dt.timedelta(hours=24))
     conteggi = dict(ultime_24.values_list("livello").annotate(n=Count("pk")))
     return render(
@@ -115,6 +121,46 @@ def pagina(request: HttpRequest) -> HttpResponse:
             "importati_24": ultime_24.filter(area=Area.IMPORTAZIONE).exclude(livello=Livello.ERRORE).count(),
         },
     )
+
+
+def _pagina_email(request: HttpRequest, giorni: int) -> HttpResponse:
+    """Area «Email in uscita»: le email della coda (inviate, in coda, in errore), non solo gli errori registrati."""
+    from metodo.comunicazioni.models import EmailInUscita, Nota, StatoEmail
+
+    g = request.GET
+    qs = EmailInUscita.objects.filter(creata_il__gte=timezone.now() - dt.timedelta(days=giorni)).defer(
+        "corpo_testo", "corpo_html"
+    )
+    match g.get("livello"):
+        case "problemi":
+            qs = qs.exclude(stato=StatoEmail.INVIATA)
+        case "errori":
+            qs = qs.filter(stato__in=[StatoEmail.ERRORE, StatoEmail.FALLITA])
+    if cerca := g.get("cerca", "").strip():
+        qs = qs.filter(
+            Q(oggetto__icontains=cerca)
+            | Q(destinatari__icontains=cerca)
+            | Q(ultimo_errore__icontains=cerca)
+            | Q(riferimento__icontains=cerca)
+        )
+    pagina = Paginator(qs.order_by("-creata_il", "-pk"), 100).get_page(g.get("pagina"))
+    # Le email delle note portano all'ordine della nota.
+    note = [int(e.riferimento[5:]) for e in pagina if e.riferimento.startswith("nota:") and e.riferimento[5:].isdigit()]
+    ordini = dict(Nota.objects.filter(pk__in=note).values_list("pk", "ordine_id"))
+    for e in pagina:
+        chiave = e.riferimento[5:]
+        e.ordine_id = ordini.get(int(chiave)) if e.riferimento.startswith("nota:") and chiave.isdigit() else None
+    contesto = {
+        "pagina": pagina,
+        "email": True,
+        "aree": Area.choices,
+        "giorni": giorni,
+        "filtri": g,
+        "da_inviare": EmailInUscita.objects.exclude(stato=StatoEmail.INVIATA).count(),
+    }
+    if request.htmx:
+        return render(request, "registro/_email.html", contesto)
+    return _pagina_intera(request, contesto)
 
 
 # ------------------------------------------------------------------------------------------ lavori programmati

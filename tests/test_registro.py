@@ -104,3 +104,40 @@ def test_pagina_e_permessi(client):
     applica_profilo(cliente, "Cliente")
     client.force_login(cliente)
     assert client.get("/registro/").status_code == 403
+
+
+def test_area_email_in_uscita_mostra_la_coda(client):
+    from metodo.comunicazioni.models import EmailInUscita, StatoEmail
+
+    inviata = EmailInUscita.objects.create(
+        oggetto="[Metodo][Nota ordine X]",
+        corpo_testo="t",
+        mittente="m@esempio.it",
+        destinatari=["cliente@esempio.it"],
+        stato=StatoEmail.INVIATA,
+        inviata_il=timezone.now(),
+    )
+    EmailInUscita.objects.create(
+        oggetto="Report settimanale",
+        corpo_testo="t",
+        mittente="m@esempio.it",
+        destinatari=["capo@esempio.it"],
+        stato=StatoEmail.FALLITA,
+        tentativi=5,
+        ultimo_errore="SMTPRecipientsRefused: indirizzo rifiutato",
+    )
+    EmailInUscita.objects.filter(pk=inviata.pk).update(creata_il=timezone.now() - dt.timedelta(days=20))
+    u = User.objects.create_user("capo")
+    applica_profilo(u, "Amministratore")
+    client.force_login(u)
+    pagina = client.get("/registro/", {"area": "EML"}).content.decode()
+    assert "Report settimanale" in pagina and "indirizzo rifiutato" in pagina and "capo@esempio.it" in pagina
+    assert "[Metodo][Nota ordine X]" not in pagina  # fuori dagli ultimi 7 giorni
+    tutte = client.get("/registro/", {"area": "EML", "giorni": "30"}, HTTP_HX_REQUEST="true").content.decode()
+    assert "[Metodo][Nota ordine X]" in tutte and "Inviata" in tutte and "cliente@esempio.it" in tutte
+    errori = client.get(
+        "/registro/", {"area": "EML", "giorni": "30", "livello": "errori"}, HTTP_HX_REQUEST="true"
+    ).content.decode()
+    assert "Report settimanale" in errori and "[Metodo][Nota ordine X]" not in errori
+    cerca = client.get("/registro/", {"area": "EML", "giorni": "30", "cerca": "cliente@"}).content.decode()
+    assert "[Metodo][Nota ordine X]" in cerca and "Report settimanale" not in cerca
