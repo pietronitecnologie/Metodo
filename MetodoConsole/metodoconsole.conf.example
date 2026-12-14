@@ -44,7 +44,7 @@ cartella_stato = /var/lib/metodoconsole
 # sono facoltative: senza, ogni area si attiva da sola se trova ciò che controlla.
 
 [diagnostica]
-# auto = tutte quelle trovate; oppure un elenco, es.: sistema sicurezza web posta database django docker
+# auto = tutte quelle trovate; oppure un elenco, es.: sistema sicurezza web posta database docker
 aree = auto
 # Porte che è normale vedere aperte a Internet (le altre vengono segnalate). Quelle dei database (5432, 3306,
 # 6379…) sono sempre segnalate.

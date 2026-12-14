@@ -1,7 +1,7 @@
 # MetodoConsole
 
 Console di controllo del server: una **diagnostica a tutto tondo** di qualunque server Debian/Ubuntu (sistema,
-sicurezza, siti web, posta, database, applicazioni Django, Docker) e la gestione di Metodo v2 (Docker Compose
+sicurezza, siti web, posta, database, Docker) e la gestione di Metodo v2 (Docker Compose
 con PostgreSQL nello stesso compose). Un solo comando, `metodoconsole`, per:
 
 - fare una **diagnostica** del server per aree, che si attivano da sole secondo quello che trovano installato
@@ -284,11 +284,8 @@ dell'indirizzo del server e liste nere (Spamhaus, SpamCop, Barracuda).
 di ascolto, connessioni, query lente e transazioni ferme, rischio di wraparound, regole `trust` in pg_hba.conf),
 MySQL/MariaDB (ascolto, connessioni, utenti anonimi, root da remoto, query lente), Redis (protezione, memoria).
 
-**Applicazioni Django** senza container — trovate da sole tra i servizi systemd con gunicorn, uwsgi, daphne o
-uvicorn (o dichiarate con `[app:nome]`): servizio e riavvii, socket, risposta del sito, `manage.py check
---deploy` (DEBUG attivo, SECRET_KEY debole, cookie e HSTS), migrazioni non applicate, versione di Django e di
-Python con la fine del supporto, file con le password leggibili da tutti. `manage.py` gira con l'utente e
-l'ambiente del servizio.
+Il vecchio Metodo (v1) non c'è più: la diagnostica (e quindi `aggiorna`, che la esegue alla fine) non controlla
+più servizi gunicorn/Django fuori dai container, né lo stato del prelievo o dell'allineamento con v1.
 
 **Docker** (qualunque progetto) — demone, container non sani o in riavvio continuo, container fermati con errore,
 spazio recuperabile.

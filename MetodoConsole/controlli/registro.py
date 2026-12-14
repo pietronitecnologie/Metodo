@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 
-from . import database, django, docker, posta, sicurezza, sistema, web
+from . import database, docker, posta, sicurezza, sistema, web
 from .base import ERRORE, NOMI_GRUPPI, Contesto, Esito
 
 
@@ -53,12 +53,6 @@ AREE: dict[str, Area] = {
             "PostgreSQL, MySQL/MariaDB e Redis installati sul server (non in container)",
             database.presente_area,
             database.controlli,
-        ),
-        Area(
-            "django",
-            "applicazioni Django con gunicorn/uwsgi: servizio, check --deploy, migrazioni, versioni",
-            django.presente_area,
-            django.controlli,
         ),
         Area(
             "docker",

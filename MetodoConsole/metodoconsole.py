@@ -337,9 +337,7 @@ def controlli_server(conf: Conf, dc: Compose) -> list[Esito]:
         agg(Esito(etichetta, esito, f"{misura(u.free)} liberi su {misura(u.total)} ({libero:.0%}) — {p}"))
 
     agg(_ultimo_backup(conf))
-    prelievo = descrivi_prelievo(stato_container(nome_prelievo(conf)))
-    if prelievo is not None:
-        agg(prelievo)
+    # Il vecchio Metodo (v1) non c'è più: niente controlli su prelievo, allineamento o servizi di v1.
     return esiti
 
 
@@ -998,7 +996,7 @@ def cmd_aggiorna(conf: Conf, dc: Compose, a: argparse.Namespace) -> int:
                 info(f"Già aggiornato (versione {dopo}).")
                 return 0
             # Es. dopo un «git pull» a mano: il codice è nuovo ma i container girano sull'immagine vecchia.
-            info(f"Il codice è già alla versione {dopo}, ma Metodo v2 gira ancora sulla {immagine}: lo ricostruisco.")
+            info(f"Il codice è già alla versione {dopo}, ma Metodo gira ancora sulla {immagine}: lo ricostruisco.")
         backup = None
         if not a.senza_backup:
             # Prima di toccare il codice: il backup porta la versione con cui i dati sono stati scritti.
@@ -1013,7 +1011,7 @@ def cmd_aggiorna(conf: Conf, dc: Compose, a: argparse.Namespace) -> int:
             indietro = f"git -C {conf.cartella} reset --hard {prima} && metodoconsole avvia --ricostruisci"
             if backup:
                 indietro += f" && metodoconsole ripristina {backup.nome}"
-            avviso(f"Metodo v2 non è tornato in salute (metodoconsole diagnostica). Per tornare indietro: {indietro}")
+            avviso(f"Metodo non è tornato in salute (metodoconsole diagnostica). Per tornare indietro: {indietro}")
             return 2
     info(tinta(f"Aggiornato alla versione {dopo}.", OK))
     return cmd_diagnostica(conf, dc, argparse.Namespace(json=False, silenzioso=False, avvisa=False))

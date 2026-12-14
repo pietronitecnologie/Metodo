@@ -286,7 +286,7 @@ def test_docker_container_e_spazio(monkeypatch):
 
 # --------------------------------------------------------------------------------------------- registro e comando
 def test_registro_aree_scelte_e_area_rotta(monkeypatch):
-    assert set(AREE) == {"sistema", "sicurezza", "web", "posta", "database", "django", "docker"}
+    assert set(AREE) == {"sistema", "sicurezza", "web", "posta", "database", "docker"}
     assert registro.rilevate(_ctx("[diagnostica]\naree = posta, web, inesistente\n")) == ["posta", "web"]
 
     def rotta(ctx):
