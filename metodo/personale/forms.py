@@ -78,27 +78,60 @@ class DipendenteForm(forms.ModelForm):
         return (self.cleaned_data.get("iban") or "").replace(" ", "").upper()
 
 
+class _SceltaLavoratore(forms.Select):
+    """Ogni opzione porta nome, cognome e matricola del lavoratore: la pagina li copia nei campi."""
+
+    def create_option(self, name, value, label, selected, index, subindex=None, attrs=None):  # type: ignore[no-untyped-def]
+        opzione = super().create_option(name, value, label, selected, index, subindex, attrs)
+        lav = getattr(value, "instance", None)
+        if lav is not None:
+            opzione["attrs"].update(
+                {"data-nome": lav.nome, "data-cognome": lav.cognome, "data-matricola": lav.matricola}
+            )
+        return opzione
+
+
 class NuovoDipendenteForm(forms.Form):
-    """Un lavoratore esistente diventa dipendente, oppure si crea il lavoratore insieme al dipendente."""
+    """Un lavoratore esistente diventa dipendente (nome, cognome e matricola vengono da lui), oppure si crea il
+    lavoratore insieme al dipendente. Di base si scelgono solo i lavoratori attivi."""
 
     lavoratore = forms.ModelChoiceField(
-        queryset=Lavoratore.objects.none(), required=False, label="Lavoratore esistente", empty_label="— nuovo —"
+        queryset=Lavoratore.objects.none(),
+        required=False,
+        label="Lavoratore esistente",
+        empty_label="— nuovo lavoratore —",
+        widget=_SceltaLavoratore,
     )
+    non_attivi = forms.BooleanField(required=False, label="Mostra anche i lavoratori non attivi")
     nome = forms.CharField(max_length=60, required=False)
     cognome = forms.CharField(max_length=60, required=False)
     matricola = forms.CharField(max_length=30, required=False)
 
-    def __init__(self, *args: Any, **kw: Any) -> None:
+    def __init__(self, *args: Any, non_attivi: bool = False, **kw: Any) -> None:
         super().__init__(*args, **kw)
-        self.fields["lavoratore"].queryset = Lavoratore.objects.filter(dipendente__isnull=True).order_by(
-            "cognome", "nome"
+        if self.is_bound:
+            non_attivi = self.data.get("non_attivi") in ("on", "1", "true")
+        self.fields["non_attivi"].initial = non_attivi
+        qs = Lavoratore.objects.filter(dipendente__isnull=True)
+        if not non_attivi:
+            qs = qs.filter(attivo=True)
+        self.fields["lavoratore"].queryset = qs.order_by("cognome", "nome", "pk")
+        self.fields["lavoratore"].label_from_instance = lambda lav: (
+            f"{lav.cognome} {lav.nome} – matr. {lav.matricola or '—'}" + ("" if lav.attivo else " (non attivo)")
         )
-        self.fields["lavoratore"].label_from_instance = lambda lav: f"{lav.cognome} {lav.nome} – matr. {lav.matricola}"
         _stile(self)
 
     def clean(self) -> dict[str, Any]:
         d = super().clean()
-        if not d.get("lavoratore"):
+        lav = d.get("lavoratore")
+        if lav is not None:
+            # Nome, cognome e matricola sono quelli del lavoratore scelto: quanto scritto nei campi non conta.
+            d.update(nome=lav.nome, cognome=lav.cognome, matricola=lav.matricola)
+            if not (lav.matricola or "").strip():
+                self.add_error(
+                    "lavoratore", "Il lavoratore non ha la matricola: aggiungila in Timbrature → Lavoratori."
+                )
+        else:
             for campo in ("nome", "cognome", "matricola"):
                 if not (d.get(campo) or "").strip():
                     self.add_error(campo, "Obbligatorio per un nuovo lavoratore.")

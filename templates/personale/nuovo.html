@@ -2,16 +2,42 @@
 {% block titolo %}Nuovo dipendente{% endblock %}
 {% block contenuto %}
 <h1 class="h4">Nuovo dipendente</h1>
-<p class="small text-muted">Un dipendente è sempre un lavoratore delle timbrature: scegli un lavoratore che non è ancora dipendente,
-oppure inserisci nome, cognome e matricola per creare il lavoratore insieme al dipendente. La matricola è l'accesso al portale e deve essere unica.</p>
-<form method="post" class="card card-body" style="max-width:40rem">{% csrf_token %}
-  <label class="form-label small mb-0">{{ form.lavoratore.label }}</label>{{ form.lavoratore }}
-  <div class="small text-muted my-2">oppure un nuovo lavoratore:</div>
+<p class="small text-muted">Un dipendente è sempre un lavoratore delle timbrature: scegli un lavoratore che non è ancora dipendente
+(nome, cognome e matricola vengono da lui), oppure lascia «nuovo lavoratore» e inseriscili per creare il lavoratore insieme al dipendente.
+La matricola è l'accesso al portale e deve essere unica.</p>
+<form method="post" class="card card-body" style="max-width:40rem" id="nuovo-dipendente">{% csrf_token %}
+  <label class="form-label small mb-0" for="{{ form.lavoratore.id_for_label }}">{{ form.lavoratore.label }}</label>{{ form.lavoratore }}
+  {% for e in form.lavoratore.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+  <div class="form-check small mt-1">{{ form.non_attivi }}<label class="form-check-label" for="{{ form.non_attivi.id_for_label }}">{{ form.non_attivi.label }}</label></div>
+  <div class="small text-muted my-2" id="nd-nota">oppure un nuovo lavoratore:</div>
   <div class="row g-2">
-    <div class="col-sm-4"><label class="form-label small mb-0">Nome</label>{{ form.nome }}{% for e in form.nome.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</div>
-    <div class="col-sm-4"><label class="form-label small mb-0">Cognome</label>{{ form.cognome }}{% for e in form.cognome.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</div>
-    <div class="col-sm-4"><label class="form-label small mb-0">Matricola</label>{{ form.matricola }}{% for e in form.matricola.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</div>
+    <div class="col-sm-4"><label class="form-label small mb-0" for="{{ form.nome.id_for_label }}">Nome</label>{{ form.nome }}{% for e in form.nome.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</div>
+    <div class="col-sm-4"><label class="form-label small mb-0" for="{{ form.cognome.id_for_label }}">Cognome</label>{{ form.cognome }}{% for e in form.cognome.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</div>
+    <div class="col-sm-4"><label class="form-label small mb-0" for="{{ form.matricola.id_for_label }}">Matricola</label>{{ form.matricola }}{% for e in form.matricola.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</div>
   </div>
   <div class="mt-3"><button class="btn btn-primary btn-sm">Crea</button> <a class="btn btn-sm btn-outline-secondary" href="{% url 'personale:dipendenti' %}">Annulla</a></div>
 </form>
+<script>
+(function () {
+  var f = document.getElementById("nuovo-dipendente"), scelta = f.elements.lavoratore, flag = f.elements.non_attivi;
+  var campi = ["nome", "cognome", "matricola"].map(function (n) { return f.elements[n]; });
+  function copia() {
+    var o = scelta.options[scelta.selectedIndex], esistente = !!scelta.value;
+    campi.forEach(function (c) {
+      if (esistente) { c.value = o.dataset[c.name] || ""; }
+      else if (c.readOnly) { c.value = ""; }
+      c.readOnly = esistente;
+      c.classList.toggle("bg-body-tertiary", esistente);
+    });
+    document.getElementById("nd-nota").textContent = esistente ? "dati del lavoratore scelto:" : "oppure un nuovo lavoratore:";
+  }
+  scelta.addEventListener("change", copia);
+  flag.addEventListener("change", function () {
+    var u = new URL(location.href);
+    if (flag.checked) { u.searchParams.set("non_attivi", "1"); } else { u.searchParams.delete("non_attivi"); }
+    location.href = u.toString();
+  });
+  copia();
+})();
+</script>
 {% endblock %}

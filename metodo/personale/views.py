@@ -185,7 +185,7 @@ def dipendenti(request: HttpRequest) -> HttpResponse:
 @richiede_permesso(F.PERSONALE_GESTIRE)
 @require_http_methods(["GET", "POST"])
 def nuovo(request: HttpRequest) -> HttpResponse:
-    form = NuovoDipendenteForm(request.POST or None)
+    form = NuovoDipendenteForm(request.POST or None, non_attivi=request.GET.get("non_attivi") == "1")
     if request.method == "POST" and form.is_valid():
         d = form.cleaned_data
         try:

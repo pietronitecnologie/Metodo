@@ -87,6 +87,28 @@ def test_pagine_amministrazione(client, hr, mario):
 
 
 # --------------------------------------------------------------------------------------------- dipendenti
+def test_nuovo_dipendente_da_lavoratore_attivo_o_no(client, hr):
+    attivo = Lavoratore.objects.create(nome="Luca", cognome="Verdi", matricola="301")
+    spento = Lavoratore.objects.create(nome="Ugo", cognome="Neri", matricola="302", attivo=False)
+    html = client.get(reverse("personale:nuovo")).content.decode()
+    assert 'data-matricola="301"' in html and 'data-nome="Luca"' in html and "Neri" not in html
+    html = client.get(reverse("personale:nuovo") + "?non_attivi=1").content.decode()
+    assert "Neri Ugo – matr. 302 (non attivo)" in html
+    # Un lavoratore non attivo si sceglie solo con il flag
+    r = client.post(reverse("personale:nuovo"), {"lavoratore": spento.pk})
+    assert r.status_code == 200 and not Dipendente.objects.exists()
+    # Nome, cognome e matricola vengono dal lavoratore, qualunque cosa ci sia nei campi
+    r = client.post(
+        reverse("personale:nuovo"), {"lavoratore": attivo.pk, "nome": "Altro", "cognome": "Nome", "matricola": "9"}
+    )
+    d = Dipendente.objects.get()
+    assert r.status_code == 302 and d.lavoratore == attivo and d.matricola == "301"
+    attivo.refresh_from_db()
+    assert (attivo.nome, attivo.cognome) == ("Luca", "Verdi")
+    client.post(reverse("personale:nuovo"), {"lavoratore": spento.pk, "non_attivi": "on"})
+    assert Dipendente.objects.filter(lavoratore=spento, matricola="302").exists()
+
+
 def test_dipendente_sempre_lavoratore_e_matricola_unica(client, hr, mario):
     # Nuovo dipendente con nuovo lavoratore
     r = client.post(reverse("personale:nuovo"), {"nome": "Anna", "cognome": "Bianchi", "matricola": "77"})
