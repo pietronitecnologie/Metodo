@@ -588,6 +588,22 @@ PARAMETRI: tuple[Parametro, ...] = (
         "Vuoto = nessuna email.",
     ),
     Parametro(
+        "personale.richieste_destinatari",
+        Tipo.LISTA_EMAIL,
+        Gruppo.PERSONALE,
+        "Avviso delle nuove richieste dei dipendenti",
+        "Questi indirizzi ricevono un'email per ogni richiesta di ferie, permesso o giustificativo inviata dal "
+        "portale. Vuoto = nessuna email.",
+    ),
+    Parametro(
+        "personale.avvisa_esito_richieste",
+        Tipo.BOOLEANO,
+        Gruppo.PERSONALE,
+        "Avvisa il dipendente dell'esito delle richieste",
+        "Un'email all'indirizzo personale del dipendente quando una sua richiesta è approvata o respinta.",
+        default=False,
+    ),
+    Parametro(
         "personale.conservazione_anni",
         Tipo.INTERO,
         Gruppo.PERSONALE,

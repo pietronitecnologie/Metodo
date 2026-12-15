@@ -29,7 +29,7 @@ def test_profili(db):
     assert codici_profilo("Amministratore") == {f.codice for f in FUNZIONI if not f.riservata}
     # Le riservate (Risorse umane) non arrivano con nessun profilo: si assegnano a mano.
     riservate = {f.codice for f in FUNZIONI if f.riservata}
-    assert riservate == {F.PERSONALE_GESTIRE, F.PERSONALE_CALENDARIO, F.PERSONALE_TRACCE}
+    assert riservate == {F.PERSONALE_GESTIRE, F.PERSONALE_CALENDARIO, F.PERSONALE_TRACCE, F.PERSONALE_RICHIESTE}
     assert not any(riservate & codici_profilo(nome) for nome in ("Operatore", "Caporeparto", "Amministratore"))
     assert not any(riservate & codici_profilo(nome) for nome in ("Amministrazione", "Cliente"))
 

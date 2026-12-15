@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block titolo %}Ferie, permessi e giustificativi{% endblock %}
+{% block contenuto %}
+<div class="d-flex flex-wrap align-items-center gap-2 mb-2"><h1 class="h4 me-auto mb-0">Ferie, permessi e giustificativi</h1></div>
+{% include "personale/_schede.html" with attiva="richieste" %}
+<form class="d-flex flex-wrap gap-1 mb-2" method="get">
+  <select class="form-select form-select-sm w-auto" name="stato" onchange="this.form.submit()"><option value="">Tutti gli stati</option>{% for v, e in stati %}<option value="{{ v }}" {% if stato == v %}selected{% endif %}>{{ e }}</option>{% endfor %}</select>
+  <select class="form-select form-select-sm w-auto" name="dipendente" onchange="this.form.submit()"><option value="">Tutti i dipendenti</option>{% for d in dipendenti %}<option value="{{ d.pk }}" {% if dipendente_id == d.pk|stringformat:'s' %}selected{% endif %}>{{ d.lavoratore }}</option>{% endfor %}</select>
+</form>
+<div class="table-responsive"><table data-dm-url="{{ request.get_full_path }}" class="table table-sm bg-white align-middle small">
+  <thead><tr><th data-dm-campo="creata">Inviata il</th><th data-dm-campo="dipendente">Dipendente</th><th data-dm-campo="tipo">Richiesta</th><th data-dm-campo="dal">Quando</th><th>Dettagli</th><th data-dm-campo="stato">Stato</th></tr></thead>
+  <tbody>{% for r in pagina %}<tr>
+    <td class="text-nowrap">{{ r.creata_il|date:"d/m/Y H:i" }}</td>
+    <td class="text-nowrap">{{ r.dipendente.lavoratore }} <span class="text-muted">{{ r.dipendente.matricola }}</span></td>
+    <td><a href="{{ r.get_absolute_url }}">{{ r.get_tipo_display }}</a></td>
+    <td class="text-nowrap">{{ r.periodo }}</td>
+    <td>{% if r.ore %}{{ r.ore|floatformat:2 }} h {% endif %}{% if r.verso %}manca l'{{ r.get_verso_display|lower }} {% endif %}{% if r.causale %}<span class="text-muted">{{ r.causale.codice }}</span> {% endif %}<span class="text-muted">{{ r.motivazione|truncatechars:60 }}</span></td>
+    <td><span class="badge {% if r.stato == 'APP' %}text-bg-success{% elif r.stato == 'RES' %}text-bg-danger{% elif r.stato == 'ATT' %}text-bg-warning{% else %}text-bg-secondary{% endif %}">{{ r.get_stato_display }}</span></td></tr>
+  {% empty %}<tr><td colspan="6" class="text-muted text-center py-3">Nessuna richiesta.</td></tr>{% endfor %}</tbody></table></div>
+{% include "_paginazione_filtri.html" %}
+{% endblock %}

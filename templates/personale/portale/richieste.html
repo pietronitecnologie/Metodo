@@ -1,0 +1,47 @@
+{% extends "personale/portale/base.html" %}
+{% block titolo %}Le mie richieste{% endblock %}
+{% block contenuto %}
+<h1 class="h5">Ferie, permessi e giustificativi</h1>
+<div class="card mb-3" id="nuova"><div class="card-header"><strong>Nuova richiesta</strong></div><div class="card-body">
+  {% if errore %}<div class="alert alert-danger py-2 small">{{ errore }}</div>{% endif %}
+  <form method="post" class="row g-2 small" id="richiesta">{% csrf_token %}
+    {% for campo in form %}<div class="{% if campo.name == 'motivazione' or campo.name == 'tipo' %}col-12{% else %}col-6 col-md-4{% endif %}" data-campo="{{ campo.name }}">
+      <label class="form-label mb-0" for="{{ campo.id_for_label }}">{{ campo.label }}</label>{{ campo }}
+      {% if campo.help_text %}<div class="form-text">{{ campo.help_text }}</div>{% endif %}
+      {% for e in campo.errors %}<div class="text-danger">{{ e }}</div>{% endfor %}</div>{% endfor %}
+    <div class="col-12"><button class="btn btn-primary btn-sm">Invia la richiesta</button></div>
+  </form>
+</div></div>
+<div class="card"><div class="card-header"><strong>Le mie richieste</strong></div>
+<ul class="list-group list-group-flush small">{% for r in elenco %}
+  <li class="list-group-item"><div class="d-flex flex-wrap gap-2 align-items-center">
+    <strong>{{ r.get_tipo_display }}</strong><span>{{ r.periodo }}</span>
+    {% if r.ore %}<span>{{ r.ore|floatformat:2 }} h</span>{% endif %}{% if r.verso %}<span>manca l'{{ r.get_verso_display|lower }}</span>{% endif %}
+    <span class="ms-auto badge {% if r.stato == 'APP' %}text-bg-success{% elif r.stato == 'RES' %}text-bg-danger{% elif r.stato == 'ATT' %}text-bg-warning{% else %}text-bg-secondary{% endif %}">{{ r.get_stato_display }}</span>
+    {% if r.in_attesa %}<form method="post" action="{% url 'portale:richiesta_ritira' r.pk %}" class="m-0" onsubmit="return confirm('Ritirare la richiesta?')">{% csrf_token %}<button class="btn btn-sm btn-outline-secondary py-0">Ritira</button></form>{% endif %}
+  </div>
+  {% if r.motivazione %}<div class="text-muted">{{ r.motivazione }}</div>{% endif %}
+  {% if r.risposta %}<div>Risposta: {{ r.risposta }}</div>{% endif %}
+  <div class="text-muted">Inviata il {{ r.creata_il|date:"d/m/Y H:i" }}{% if r.decisa_il and r.stato != 'RIT' %} · decisa il {{ r.decisa_il|date:"d/m/Y H:i" }}{% endif %}</div></li>
+{% empty %}<li class="list-group-item text-muted">Nessuna richiesta.</li>{% endfor %}</ul></div>
+<script>
+(function () {
+  var CAMPI = {FER: ["dal", "al"], ASS: ["dal", "al", "causale"], PER: ["dal", "ora", "ore", "causale"],
+    USC: ["dal", "ora", "ore", "causale"], ENT: ["dal", "ora", "ore", "causale"], MAN: ["dal", "verso", "ora"]};
+  var ETICHETTE = {FER: "Dal", ASS: "Dal", PER: "Giorno", USC: "Giorno", ENT: "Giorno", MAN: "Giorno"};
+  var ORA = {PER: "Dalle", USC: "Uscito alle", ENT: "Entrato alle", MAN: "Ora effettiva"};
+  var tipo = document.getElementById("id_tipo");
+  function aggiorna() {
+    var v = tipo.value, vis = CAMPI[v] || [];
+    document.querySelectorAll("#richiesta [data-campo]").forEach(function (el) {
+      var c = el.dataset.campo;
+      el.hidden = !(c === "tipo" || c === "motivazione" || vis.indexOf(c) >= 0);
+    });
+    document.querySelector("label[for=id_dal]").textContent = ETICHETTE[v] || "Giorno";
+    document.querySelector("label[for=id_ora]").textContent = ORA[v] || "Ora";
+  }
+  tipo.addEventListener("change", aggiorna);
+  aggiorna();
+})();
+</script>
+{% endblock %}

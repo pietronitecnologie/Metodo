@@ -879,6 +879,7 @@ in **Utenti e permessi**, sezione *Risorse umane*:
 - *Gestire il personale*: dipendenti, documenti, scadenze, tabelle.
 - *Calendario amministrativo*: eventi del calendario.
 - *Tracce di lettura*: chi ha visto o scaricato cosa, con esportazione in Excel.
+- *Approvare ferie, permessi e giustificativi*: le richieste dei dipendenti dal portale.
 
 ### Dipendenti
 
@@ -918,6 +919,28 @@ lo stato **scaduta / in preavviso / in regola**. Il preavviso dipende dal tipo d
 - Ogni mattina (giorni feriali) il lavoro *Scadenze del personale* invia il riepilogo ai destinatari indicati
   in Configurazione → Risorse umane.
 
+### Ferie, permessi e giustificativi
+
+I dipendenti inviano le richieste dal portale; l'ufficio le trova in **Risorse umane → Ferie, permessi e
+giustificativi** (di base quelle *in attesa*) e nel cruscotto.
+
+| Richiesta | Cosa indica il dipendente | Approvandola, nel cartellino |
+|---|---|---|
+| Ferie | dal… al… | un giustificativo *Ferie* per ogni giorno feriale, con le ore giornaliere previste |
+| Assenza (malattia, visita…) | dal… al…, causale o motivo | un giustificativo per ogni giorno feriale |
+| Permesso a ore | giorno, ore | un giustificativo con le ore |
+| Uscita anticipata / entrata posticipata | giorno, ora, ore | un giustificativo con le ore |
+| Mancata timbratura | giorno, entrata o uscita, ora, motivo | la timbratura mancante, inserita a mano |
+
+- La pagina della richiesta mostra il **cartellino dei giorni interessati**, per decidere con le timbrature
+  sotto gli occhi.
+- Approvando si possono cambiare **causale** e **ore** (per esempio *Banca ore* invece di *ROL*).
+- Per **respingere** serve una nota: il dipendente la legge nel portale.
+- Ogni giustificativo e ogni timbratura così creati riportano *Richiesta n. …* e chi l'ha approvata.
+- Le ferie e le assenze approvate compaiono nel **calendario amministrativo**.
+- In Configurazione → Risorse umane: gli indirizzi avvisati di ogni nuova richiesta e l'email al dipendente con
+  l'esito (disattivata di base).
+
 ### Calendario amministrativo
 
 **Risorse umane → Calendario**: vista mensile con gli **eventi** inseriti dall'amministrazione (riunioni,
@@ -935,7 +958,15 @@ Il dipendente entra da **/personale/** con **matricola e password**. Vede solo:
 
 - i propri documenti visibili (cedolini, CU, comunicazioni), da aprire o scaricare;
 - i propri **dati personali** (non quelli aziendali), in sola lettura;
+- le proprie **timbrature** mese per mese, in sola lettura, con le anomalie (uscita mancante, giorno senza
+  timbrature) e le ore giustificate;
+- le proprie **richieste** di ferie, permessi e giustificativi, con lo stato (in attesa, approvata, respinta);
+  quelle in attesa si possono ritirare. Da ogni giorno delle timbrature, **Giustifica** apre la richiesta già
+  compilata;
 - il cambio password.
+
+Il dipendente **non modifica mai le timbrature**: le correzioni entrano nel cartellino solo quando l'ufficio
+approva la richiesta.
 
 Dopo 5 tentativi sbagliati l'accesso si blocca per 15 minuti; dopo 30 minuti di inattività si esce da soli.
 

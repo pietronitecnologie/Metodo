@@ -24,8 +24,15 @@ from metodo.core.esporta import xlsx
 from metodo.core.permessi import F, ha_permesso, richiede_permesso
 from metodo.timbrature.models import Lavoratore
 
-from . import servizi
-from .forms import CaricaDocumentoForm, DipendenteForm, EventoForm, NuovoDipendenteForm, ScadenzaForm
+from . import richieste, servizi
+from .forms import (
+    CaricaDocumentoForm,
+    DecisioneForm,
+    DipendenteForm,
+    EventoForm,
+    NuovoDipendenteForm,
+    ScadenzaForm,
+)
 from .models import (
     CAMPI_PERSONALI,
     AccessoDocumento,
@@ -34,8 +41,11 @@ from .models import (
     Dipendente,
     Documento,
     EventoCalendario,
+    Richiesta,
     Scadenza,
+    StatoRichiesta,
     TipoContratto,
+    TipoRichiesta,
     TipoScadenza,
 )
 
@@ -63,6 +73,7 @@ def _permessi(request: HttpRequest) -> dict[str, bool]:
         "ru_gestire": ha_permesso(u, F.PERSONALE_GESTIRE),
         "ru_calendario": ha_permesso(u, F.PERSONALE_CALENDARIO),
         "ru_tracce": ha_permesso(u, F.PERSONALE_TRACCE),
+        "ru_richieste": ha_permesso(u, F.PERSONALE_RICHIESTE),
     }
 
 
@@ -111,7 +122,7 @@ COLONNE_TRACCE = {
 
 
 # --------------------------------------------------------------------------------------------- cruscotto
-@richiede_permesso(F.PERSONALE_GESTIRE, F.PERSONALE_CALENDARIO, F.PERSONALE_TRACCE)
+@richiede_permesso(F.PERSONALE_GESTIRE, F.PERSONALE_CALENDARIO, F.PERSONALE_TRACCE, F.PERSONALE_RICHIESTE)
 def pagina(request: HttpRequest) -> HttpResponse:
     contesto: dict[str, Any] = {}
     if ha_permesso(request.user, F.PERSONALE_GESTIRE):
@@ -124,6 +135,13 @@ def pagina(request: HttpRequest) -> HttpResponse:
         contesto["ultimi_documenti"] = visibili.select_related("dipendente__lavoratore", "categoria").order_by(
             "-caricato_il"
         )[:8]
+    if ha_permesso(request.user, F.PERSONALE_RICHIESTE):
+        contesto["richieste_in_attesa"] = (
+            Richiesta.objects.filter(stato=StatoRichiesta.IN_ATTESA)
+            .select_related("dipendente__lavoratore")
+            .order_by("creata_il")[:10]
+        )
+        contesto["n_richieste"] = Richiesta.objects.filter(stato=StatoRichiesta.IN_ATTESA).count()
     if ha_permesso(request.user, F.PERSONALE_CALENDARIO):
         oggi = timezone.localdate()
         contesto["prossimi_eventi"] = (
@@ -581,6 +599,21 @@ def calendario_vista(request: HttpRequest) -> HttpResponse:
         for v in servizi.scadenzario():
             if inizio <= v.data <= fine:
                 per_giorno[v.data].append({"scadenza": v, "url": v.dipendente.get_absolute_url() + "?scheda=scadenze"})
+    # Ferie e assenze approvate (a chi gestisce il personale o approva le richieste).
+    con_assenze = ha_permesso(request.user, F.PERSONALE_GESTIRE, F.PERSONALE_RICHIESTE) and not tipo
+    if con_assenze:
+        assenze = (
+            Richiesta.objects.filter(stato=StatoRichiesta.APPROVATA, dal__lte=fine)
+            .exclude(tipo=TipoRichiesta.MANCATA)
+            .filter(Q(al__gte=inizio) | Q(al=None, dal__gte=inizio))
+            .select_related("dipendente__lavoratore")
+        )
+        for r in assenze:
+            giorno = max(r.dal, inizio)
+            while giorno <= min(r.ultimo_giorno, fine):
+                if giorno.weekday() < 5:
+                    per_giorno[giorno].append({"assenza": r, "url": r.get_absolute_url()})
+                giorno += dt.timedelta(days=1)
     oggi = timezone.localdate()
     settimane = [
         [{"giorno": g, "nel_mese": g.month == mese.month, "oggi": g == oggi, "voci": per_giorno.get(g, [])} for g in s]
@@ -643,3 +676,95 @@ def importa_lavoratori(request: HttpRequest) -> HttpResponse:
     if saltati:
         messages.warning(request, " ".join(saltati[:10]))
     return redirect("personale:dipendenti")
+
+
+# --------------------------------------------------------------------------------------------- richieste
+COLONNE_RICHIESTE = {
+    "creata": Colonna("creata_il", tipo="dataora"),
+    "dipendente": Colonna(
+        "dipendente__lavoratore__cognome",
+        testo=["dipendente__lavoratore__nome", "dipendente__matricola"],
+        ordine=["dipendente__lavoratore__cognome", "dipendente__lavoratore__nome"],
+    ),
+    "tipo": Colonna("tipo", scelte=TipoRichiesta.choices),
+    "dal": Colonna("dal", tipo="data"),
+    "stato": Colonna("stato", scelte=StatoRichiesta.choices),
+}
+
+
+@richiede_permesso(F.PERSONALE_RICHIESTE)
+def richieste_vista(request: HttpRequest) -> HttpResponse:
+    stato = request.GET.get("stato", StatoRichiesta.IN_ATTESA)
+    qs = Richiesta.objects.select_related("dipendente__lavoratore", "causale", "decisa_da")
+    if stato:
+        qs = qs.filter(stato=stato)
+    dipendente_id = request.GET.get("dipendente", "")
+    if dipendente_id.isdigit():
+        qs = qs.filter(dipendente_id=int(dipendente_id))
+    qs = colonne.applica(qs.order_by("-creata_il", "-pk"), request, COLONNE_RICHIESTE)
+    pagina_ = Paginator(qs, 50).get_page(request.GET.get("pagina"))
+    return _render(
+        request,
+        "personale/richieste.html",
+        {
+            "pagina": pagina_,
+            "stato": stato,
+            "stati": StatoRichiesta.choices,
+            "dipendente_id": dipendente_id,
+            "dipendenti": Dipendente.objects.select_related("lavoratore").order_by(
+                "lavoratore__cognome", "lavoratore__nome", "pk"
+            ),
+        },
+    )
+
+
+@richiede_permesso(F.PERSONALE_RICHIESTE)
+@require_http_methods(["GET", "POST"])
+def richiesta(request: HttpRequest, pk: int) -> HttpResponse:
+    from metodo.timbrature import servizi as timbrature
+
+    r = get_object_or_404(Richiesta.objects.select_related("dipendente__lavoratore", "causale", "decisa_da"), pk=pk)
+    form = DecisioneForm(
+        request.POST or None,
+        initial={"causale": r.causale_id, "ore": f"{r.ore}".replace(".", ",") if r.ore else ""},
+    )
+    if request.method == "POST" and form.is_valid():
+        try:
+            if request.POST.get("azione") == "approva":
+                richieste.approva(
+                    r,
+                    request.user,
+                    causale=form.cleaned_data["causale"],
+                    ore=form.cleaned_data["ore"],
+                    risposta=form.cleaned_data["risposta"],
+                )
+                messages.success(request, "Richiesta approvata e registrata nel cartellino.")
+            else:
+                richieste.respingi(r, request.user, form.cleaned_data["risposta"])
+                messages.success(request, "Richiesta respinta.")
+        except servizi.OperazioneNonValida as exc:
+            messages.error(request, str(exc))
+        else:
+            return redirect("personale:richieste")
+    # Il cartellino dei giorni interessati (al massimo due settimane), per decidere con le timbrature sotto gli occhi.
+    al = min(r.ultimo_giorno, r.dal + dt.timedelta(days=13), timezone.localdate())
+    giornate = timbrature.cartellino(r.dal, al, r.dipendente.lavoratore_id, tutti_i_giorni=True) if r.dal <= al else []
+    altre = (
+        Richiesta.objects.filter(dipendente=r.dipendente)
+        .exclude(pk=r.pk)
+        .select_related("causale")
+        .order_by("-creata_il")[:10]
+    )
+    return _render(
+        request,
+        "personale/richiesta.html",
+        {
+            "r": r,
+            "form": form,
+            "giornate": giornate,
+            "altre": altre,
+            "con_causale": r.tipo != TipoRichiesta.MANCATA,
+            "url_cartellino": f"{reverse('timbrature:cartellino')}?lavoratore={r.dipendente.lavoratore_id}"
+            f"&dal={r.dal:%Y-%m-%d}&al={r.ultimo_giorno:%Y-%m-%d}",
+        },
+    )

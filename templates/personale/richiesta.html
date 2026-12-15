@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block titolo %}Richiesta n. {{ r.pk }}{% endblock %}
+{% block contenuto %}
+<div class="d-flex flex-wrap align-items-center gap-2 mb-2"><h1 class="h4 me-auto mb-0">{{ r.get_tipo_display }} · {{ r.dipendente.lavoratore }}</h1>
+  <a class="btn btn-sm btn-outline-secondary" href="{% url 'personale:richieste' %}">Tutte le richieste</a></div>
+{% include "personale/_schede.html" with attiva="richieste" %}
+<div class="row g-3">
+  <div class="col-lg-5">
+    <div class="card mb-3"><table class="table table-sm mb-0 small">
+      <tr><th class="w-50">Dipendente</th><td>{% if ru_gestire %}<a href="{{ r.dipendente.get_absolute_url }}">{{ r.dipendente.lavoratore }}</a>{% else %}{{ r.dipendente.lavoratore }}{% endif %} <span class="text-muted">{{ r.dipendente.matricola }}</span></td></tr>
+      <tr><th>Richiesta</th><td>{{ r.get_tipo_display }}</td></tr>
+      <tr><th>Quando</th><td>{{ r.periodo }}</td></tr>
+      {% if r.verso %}<tr><th>Timbratura mancante</th><td>{{ r.get_verso_display }}</td></tr>{% endif %}
+      {% if r.ore %}<tr><th>Ore</th><td>{{ r.ore|floatformat:2 }}</td></tr>{% endif %}
+      {% if r.causale %}<tr><th>Causale</th><td>{{ r.causale }}</td></tr>{% endif %}
+      <tr><th>Motivazione</th><td>{{ r.motivazione|default:"—" }}</td></tr>
+      <tr><th>Inviata il</th><td>{{ r.creata_il|date:"d/m/Y H:i" }}</td></tr>
+      <tr><th>Stato</th><td><span class="badge {% if r.stato == 'APP' %}text-bg-success{% elif r.stato == 'RES' %}text-bg-danger{% elif r.stato == 'ATT' %}text-bg-warning{% else %}text-bg-secondary{% endif %}">{{ r.get_stato_display }}</span>{% if r.decisa_da %} da {{ r.decisa_da }}{% endif %}{% if r.decisa_il %} il {{ r.decisa_il|date:"d/m/Y H:i" }}{% endif %}</td></tr>
+      {% if r.risposta %}<tr><th>Risposta</th><td>{{ r.risposta }}</td></tr>{% endif %}
+      {% if r.effetti %}<tr><th>Registrato nel cartellino</th><td>{{ r.effetti }}</td></tr>{% endif %}
+    </table></div>
+    {% if r.in_attesa %}<div class="card"><div class="card-header"><strong>Decisione</strong></div><div class="card-body">
+      <form method="post" class="row g-2 small">{% csrf_token %}
+        {% if con_causale %}<div class="col-7"><label class="form-label mb-0" for="id_causale">Causale</label>{{ form.causale }}</div>
+        <div class="col-5"><label class="form-label mb-0" for="id_ore">Ore</label>{{ form.ore }}<div class="form-text">Vuoto: giornata intera</div></div>{% endif %}
+        <div class="col-12"><label class="form-label mb-0" for="id_risposta">Nota per il dipendente</label>{{ form.risposta }}<div class="form-text">Obbligatoria per respingere.</div></div>
+        <div class="col-12 d-flex gap-2"><button class="btn btn-sm btn-success" name="azione" value="approva">Approva e registra</button>
+          <button class="btn btn-sm btn-outline-danger" name="azione" value="respingi">Respingi</button></div>
+      </form>
+      <p class="small text-muted mt-2 mb-0">{% if con_causale %}Approvando si aggiunge un giustificativo nel cartellino per ogni giorno feriale del periodo.{% else %}Approvando si aggiunge la timbratura mancante, inserita a mano con il riferimento a questa richiesta.{% endif %}</p>
+    </div></div>{% endif %}
+  </div>
+  <div class="col-lg-7">
+    <div class="card mb-3"><div class="card-header d-flex"><strong class="me-auto">Cartellino dei giorni richiesti</strong>{% if perms.core.timbrature_gestire or perms.core.timbrature_vedere %}<a class="small" href="{{ url_cartellino }}">apri il cartellino</a>{% endif %}</div>
+      <table data-dm-ordina="no" data-dm-schede="no" class="table table-sm mb-0 small"><thead><tr><th>Giorno</th><th>Timbrature</th><th>Lavorate</th><th>Giustificate</th></tr></thead><tbody>
+      {% for g in giornate %}<tr class="{% if g.anomalie %}table-warning{% endif %}"><td class="text-nowrap">{{ g.giorno|date:"D d/m" }}</td>
+        <td>{% for t in g.valide %}<span class="badge text-bg-light border fw-normal">{{ t.get_tipo_display }} {{ t.momento|time:"H:i" }}</span> {% empty %}<span class="text-muted">—</span>{% endfor %}{% for a in g.anomalie %}<div class="text-warning-emphasis">⚠ {{ a }}</div>{% endfor %}</td>
+        <td>{{ g.lavorato|floatformat:2 }}</td><td>{% for gi in g.giustificativi %}{{ gi.causale.codice }} {{ gi.ore|floatformat:2 }}<br>{% empty %}—{% endfor %}</td></tr>
+      {% empty %}<tr><td colspan="4" class="text-muted">Giorni futuri: nessuna timbratura da mostrare.</td></tr>{% endfor %}</tbody></table></div>
+    <div class="card"><div class="card-header"><strong>Altre richieste del dipendente</strong></div>
+      <ul class="list-group list-group-flush small">{% for a in altre %}<li class="list-group-item d-flex gap-2"><a class="me-auto" href="{{ a.get_absolute_url }}">{{ a.get_tipo_display }} · {{ a.periodo }}</a><span class="text-muted">{{ a.get_stato_display }}</span></li>{% empty %}<li class="list-group-item text-muted">Nessuna.</li>{% endfor %}</ul></div>
+  </div>
+</div>
+{% endblock %}

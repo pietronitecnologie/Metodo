@@ -1,0 +1,8 @@
+{% autoescape off %}Ciao {{ r.dipendente.nome }},
+
+la tua richiesta di {{ r.get_tipo_display|lower }} per {{ r.periodo }} è stata {{ r.get_stato_display|lower }}.{% if r.risposta %}
+
+Nota: {{ r.risposta }}{% endif %}
+
+Puoi vedere le tue richieste nel portale del personale: {{ url }}
+{% endautoescape %}

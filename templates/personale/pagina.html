@@ -3,6 +3,8 @@
 {% block contenuto %}
 <h1 class="h4 mb-2">Risorse umane</h1>
 {% include "personale/_schede.html" with attiva="pagina" %}
+{% if ru_richieste %}<div class="card mb-3 {% if n_richieste %}border-warning{% endif %}"><div class="card-header d-flex"><strong class="me-auto">Richieste in attesa ({{ n_richieste }})</strong><a class="small" href="{% url 'personale:richieste' %}">tutte</a></div>
+  <ul class="list-group list-group-flush small">{% for r in richieste_in_attesa %}<li class="list-group-item d-flex gap-2"><a class="me-auto" href="{{ r.get_absolute_url }}">{{ r.dipendente.lavoratore }} · {{ r.get_tipo_display }}</a><span class="text-muted text-nowrap">{{ r.periodo }}</span></li>{% empty %}<li class="list-group-item text-muted">Nessuna richiesta da decidere.</li>{% endfor %}</ul></div>{% endif %}
 {% if ru_gestire %}
 <div class="row g-2 mb-3 small">
   <div class="col-6 col-md-3"><a class="card card-body py-2 text-decoration-none {% if scadenze.scadute %}border-danger{% endif %}" href="{% url 'personale:scadenze' %}?entro=0"><div class="text-muted">Scadenze superate</div><div class="fs-4 fw-semibold {% if scadenze.scadute %}text-danger{% endif %}">{{ scadenze.scadute }}</div></a></div>

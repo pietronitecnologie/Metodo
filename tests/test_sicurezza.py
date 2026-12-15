@@ -25,6 +25,9 @@ PUBBLICHE = {
     "portale:documento",
     "portale:dati",
     "portale:password",
+    "portale:timbrature",
+    "portale:richieste",
+    "portale:richiesta_ritira",
     "chat:pannello",  # prima dell'accesso: pagina d'attesa senza dati (vedi test sotto); dopo, chiede il permesso
 }
 # Solo login: servono a ogni utente collegato e restituiscono dati già filtrati per i suoi permessi.

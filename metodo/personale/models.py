@@ -282,3 +282,84 @@ class EventoCalendario(ModelloTemporale):
     @property
     def ultimo_giorno(self):  # type: ignore[no-untyped-def]
         return self.data_fine or self.data
+
+
+# --------------------------------------------------------------------------------------------- richieste
+class TipoRichiesta(models.TextChoices):
+    FERIE = "FER", "Ferie"
+    PERMESSO = "PER", "Permesso a ore"
+    ASSENZA = "ASS", "Assenza (malattia, visita…)"
+    MANCATA = "MAN", "Mancata timbratura"
+    USCITA = "USC", "Uscita anticipata"
+    ENTRATA = "ENT", "Entrata posticipata"
+
+
+class StatoRichiesta(models.TextChoices):
+    IN_ATTESA = "ATT", "In attesa"
+    APPROVATA = "APP", "Approvata"
+    RESPINTA = "RES", "Respinta"
+    RITIRATA = "RIT", "Ritirata"
+
+
+class VersoTimbratura(models.TextChoices):
+    ENTRATA = "ENT", "Entrata"
+    USCITA = "USC", "Uscita"
+
+
+class Richiesta(models.Model):
+    """Richiesta del dipendente dal portale: ferie, permessi, assenze e giustificativi di timbrature.
+
+    Il dipendente non tocca mai le timbrature: chiede, e solo l'approvazione scrive nel cartellino (giustificativi
+    di assenza o timbrature inserite a mano, con il riferimento alla richiesta)."""
+
+    dipendente = models.ForeignKey(Dipendente, on_delete=models.PROTECT, related_name="richieste")
+    tipo = models.CharField("tipo", max_length=3, choices=TipoRichiesta.choices)
+    dal = models.DateField("giorno")
+    al = models.DateField("fino al", null=True, blank=True)
+    ora = models.TimeField("ora", null=True, blank=True)
+    verso = models.CharField("timbratura", max_length=3, choices=VersoTimbratura.choices, blank=True, default="")
+    ore = models.DecimalField("ore", max_digits=5, decimal_places=2, null=True, blank=True)
+    causale = models.ForeignKey(
+        "timbrature.Causale", on_delete=models.PROTECT, null=True, blank=True, related_name="+", verbose_name="causale"
+    )
+    motivazione = models.CharField("motivazione", max_length=500, blank=True, default="")
+    stato = models.CharField(
+        "stato", max_length=3, choices=StatoRichiesta.choices, default=StatoRichiesta.IN_ATTESA, db_index=True
+    )
+    creata_il = models.DateTimeField("inviata il", auto_now_add=True)
+    decisa_il = models.DateTimeField("decisa il", null=True, blank=True)
+    decisa_da = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    risposta = models.CharField("risposta", max_length=300, blank=True, default="")
+    effetti = models.CharField("registrato nel cartellino", max_length=300, blank=True, default="")
+
+    history = HistoricalRecords()
+
+    class Meta:
+        verbose_name = "richiesta del dipendente"
+        verbose_name_plural = "richieste dei dipendenti"
+        ordering = ["-creata_il"]
+
+    def __str__(self) -> str:
+        return f"{self.get_tipo_display()} – {self.dipendente} ({self.periodo})"
+
+    def get_absolute_url(self) -> str:
+        return reverse("personale:richiesta", args=[self.pk])
+
+    @property
+    def ultimo_giorno(self):  # type: ignore[no-untyped-def]
+        return self.al or self.dal
+
+    @property
+    def periodo(self) -> str:
+        testo = f"{self.dal:%d/%m/%Y}"
+        if self.al and self.al != self.dal:
+            testo += f" – {self.al:%d/%m/%Y}"
+        if self.ora:
+            testo += f" ore {self.ora:%H:%M}"
+        return testo
+
+    @property
+    def in_attesa(self) -> bool:
+        return self.stato == StatoRichiesta.IN_ATTESA

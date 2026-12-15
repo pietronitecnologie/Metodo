@@ -1,0 +1,31 @@
+{% extends "personale/portale/base.html" %}
+{% block titolo %}Le mie timbrature{% endblock %}
+{% block contenuto %}
+<div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+  <h1 class="h5 mb-0 me-auto">Le mie timbrature</h1>
+  <div class="btn-group btn-group-sm"><a class="btn btn-outline-secondary" href="?mese={{ precedente }}" aria-label="Mese precedente">‹</a>
+    <span class="btn btn-outline-secondary disabled">{{ nome_mese }}</span>
+    {% if successivo %}<a class="btn btn-outline-secondary" href="?mese={{ successivo }}" aria-label="Mese successivo">›</a>{% endif %}</div>
+</div>
+<p class="small text-muted">Le timbrature non si modificano: se manca qualcosa o sei uscito prima, usa <strong>Giustifica</strong> e l'ufficio del personale valuterà la richiesta.</p>
+<div class="row g-2 mb-3 small">
+  <div class="col-6"><div class="card card-body py-2"><div class="text-muted">Ore lavorate</div><div class="fs-5 fw-semibold">{{ totali.lavorato|floatformat:2 }}</div></div></div>
+  <div class="col-6"><div class="card card-body py-2"><div class="text-muted">Ore giustificate</div><div class="fs-5 fw-semibold">{{ totali.giustificato|floatformat:2 }}</div></div></div>
+</div>
+<div class="card"><ul class="list-group list-group-flush small">
+{% for x in righe %}{% with g=x.g %}
+  <li class="list-group-item {% if g.anomalie %}bg-warning-subtle{% endif %}">
+    <div class="d-flex flex-wrap align-items-center gap-2">
+      <strong class="text-nowrap" style="min-width:5.5rem">{{ x.nome_giorno }} {{ g.giorno|date:"d/m" }}</strong>
+      <span class="me-auto">{% for t in g.valide %}<span class="badge {% if t.tipo == 'ENT' %}text-bg-success{% elif t.tipo == 'USC' %}text-bg-secondary{% else %}text-bg-light border{% endif %} fw-normal me-1" title="{{ t.get_tipo_display }}{% if t.origine == 'MAN' %} · inserita dall'ufficio{% endif %}">{{ t.get_tipo_display }} {{ t.momento|time:"H:i" }}{% if t.origine == 'MAN' %} ✎{% endif %}</span>{% empty %}<span class="text-muted">nessuna timbratura</span>{% endfor %}</span>
+      {% if g.lavorato %}<span class="text-nowrap">{{ g.lavorato|floatformat:2 }} h</span>{% endif %}
+      <a class="btn btn-sm btn-outline-primary py-0" href="{% url 'portale:richieste' %}?dal={{ g.giorno|date:'Y-m-d' }}&tipo={% if g.manca_uscita %}MAN&verso=USC{% elif not g.valide %}ASS{% else %}MAN{% endif %}#nuova">Giustifica</a>
+    </div>
+    {% for gi in g.giustificativi %}<div class="text-success">✔ {{ gi.causale.nome }} · {{ gi.ore|floatformat:2 }} h</div>{% endfor %}
+    {% for a in g.anomalie %}<div class="text-warning-emphasis">⚠ {{ a }}</div>{% endfor %}
+    {% for r in x.richieste %}<div class="text-primary">⏳ Richiesta in attesa: {{ r.get_tipo_display }}</div>{% endfor %}
+  </li>
+{% endwith %}{% empty %}<li class="list-group-item text-muted">Nessuna timbratura in questo mese.</li>{% endfor %}
+</ul></div>
+<p class="small text-muted mt-2">✎ = timbratura inserita dall'ufficio del personale.</p>
+{% endblock %}

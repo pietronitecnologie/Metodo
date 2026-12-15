@@ -20,6 +20,7 @@
     <td class="p-1 align-top small {% if not c.nel_mese %}bg-body-tertiary text-muted{% endif %}" style="height:6.5rem">
       <div class="d-flex"><a class="me-auto text-decoration-none {% if c.oggi %}badge text-bg-primary{% else %}text-body{% endif %}" href="{% url 'personale:evento_nuovo' %}?data={{ c.giorno|date:'Y-m-d' }}" title="Nuovo evento in questo giorno">{{ c.giorno.day }}</a></div>
       {% for v in c.voci %}{% if v.evento %}<a class="d-block text-truncate rounded px-1 mb-1 text-decoration-none dm-ev-{{ v.evento.tipo }}" href="{{ v.url }}" title="{{ v.evento.titolo }}{% if v.evento.ora_inizio %} {{ v.evento.ora_inizio|time:'H:i' }}{% endif %}">{% if v.evento.ora_inizio %}{{ v.evento.ora_inizio|time:"H:i" }} {% endif %}{{ v.evento.titolo }}</a>
+      {% elif v.assenza %}<a class="d-block text-truncate rounded px-1 mb-1 text-decoration-none dm-ev-ASS" href="{{ v.url }}" title="{{ v.assenza.get_tipo_display }}: {{ v.assenza.dipendente.lavoratore }}">🌴 {{ v.assenza.dipendente.lavoratore }}{% if v.assenza.tipo != 'FER' %} · {{ v.assenza.get_tipo_display }}{% endif %}</a>
       {% else %}<a class="d-block text-truncate rounded px-1 mb-1 text-decoration-none {% if v.scadenza.stato == 'scaduta' %}bg-danger-subtle text-danger-emphasis{% else %}bg-warning-subtle text-warning-emphasis{% endif %}" href="{{ v.url }}" title="Scadenza {{ v.scadenza.tipo }}: {{ v.scadenza.dipendente.lavoratore }}">⏰ {{ v.scadenza.tipo }}: {{ v.scadenza.dipendente.lavoratore }}</a>{% endif %}{% endfor %}
     </td>{% endfor %}</tr>{% endfor %}</tbody>
 </table></div>
@@ -29,6 +30,7 @@
   .dm-ev-COR { background: var(--bs-success-bg-subtle); color: var(--bs-success-text-emphasis); }
   .dm-ev-COL { background: var(--bs-primary-bg-subtle); color: var(--bs-primary-text-emphasis); }
   .dm-ev-SCA { background: var(--bs-warning-bg-subtle); color: var(--bs-warning-text-emphasis); }
+  .dm-ev-ASS { background: var(--bs-success-bg-subtle); color: var(--bs-success-text-emphasis); border-left: 3px solid var(--bs-success); }
   .dm-ev-CHI { background: var(--bs-dark-bg-subtle); color: var(--bs-dark-text-emphasis); }
 </style>
 {% endblock %}

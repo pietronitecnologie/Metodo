@@ -4,9 +4,17 @@ from typing import Any
 
 from django import forms
 
-from metodo.timbrature.models import Lavoratore
+from metodo.timbrature.models import Causale, Lavoratore
 
-from .models import CategoriaDocumento, Dipendente, EventoCalendario, Scadenza, TipoScadenza
+from .models import (
+    CategoriaDocumento,
+    Dipendente,
+    EventoCalendario,
+    Scadenza,
+    TipoRichiesta,
+    TipoScadenza,
+    VersoTimbratura,
+)
 
 
 def _stile(form: forms.BaseForm) -> None:
@@ -160,3 +168,36 @@ class EventoForm(forms.ModelForm):
         if d.get("data") and d.get("data_fine") and d["data_fine"] < d["data"]:
             self.add_error("data_fine", "La fine è prima dell'inizio.")
         return d
+
+
+class RichiestaForm(forms.Form):
+    """Richiesta dal portale; i controlli per tipo stanno in ``richieste.crea``."""
+
+    tipo = forms.ChoiceField(label="Cosa chiedi", choices=TipoRichiesta.choices)
+    dal = forms.DateField(label="Giorno", widget=DATA)
+    al = forms.DateField(label="Fino al", required=False, widget=DATA, help_text="Vuoto: un giorno solo.")
+    verso = forms.ChoiceField(label="Manca", choices=[("", "—"), *VersoTimbratura.choices], required=False)
+    ora = forms.TimeField(label="Ora", required=False, widget=ORA)
+    ore = forms.CharField(label="Ore", required=False, max_length=6, help_text="Es. 2:30")
+    causale = forms.ModelChoiceField(
+        label="Causale", queryset=Causale.objects.none(), required=False, empty_label="— la sceglie l'ufficio —"
+    )
+    motivazione = forms.CharField(
+        label="Motivazione", required=False, max_length=500, widget=forms.Textarea(attrs={"rows": 2})
+    )
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.fields["causale"].queryset = Causale.objects.filter(attiva=True)
+        _stile(self)
+
+
+class DecisioneForm(forms.Form):
+    causale = forms.ModelChoiceField(label="Causale", queryset=Causale.objects.none(), required=False)
+    ore = forms.CharField(label="Ore", required=False, max_length=6)
+    risposta = forms.CharField(label="Nota per il dipendente", required=False, max_length=300)
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.fields["causale"].queryset = Causale.objects.filter(attiva=True)
+        _stile(self)

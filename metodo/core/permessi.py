@@ -116,6 +116,7 @@ class F:
     PERSONALE_GESTIRE = "personale_gestire"
     PERSONALE_CALENDARIO = "personale_calendario"
     PERSONALE_TRACCE = "personale_tracce"
+    PERSONALE_RICHIESTE = "personale_richieste"
 
 
 FUNZIONI: list[Funzione] = [
@@ -293,6 +294,14 @@ FUNZIONI: list[Funzione] = [
         Sezione.RISORSE_UMANE,
         "Tracce di lettura dei documenti",
         "Chi ha aperto o scaricato ogni documento e quando, con l'export. Riservata.",
+        riservata=True,
+    ),
+    Funzione(
+        F.PERSONALE_RICHIESTE,
+        Sezione.RISORSE_UMANE,
+        "Approvare ferie, permessi e giustificativi",
+        "Le richieste dei dipendenti dal portale: approvandole si scrivono nel cartellino (assenze giustificate "
+        "o timbrature mancanti). Riservata.",
         riservata=True,
     ),
 ]

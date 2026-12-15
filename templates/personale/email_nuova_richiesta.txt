@@ -1,0 +1,11 @@
+{% autoescape off %}{{ r.dipendente.lavoratore }} (matricola {{ r.dipendente.matricola }}) ha inviato una richiesta dal portale del personale.
+
+Tipo: {{ r.get_tipo_display }}
+Quando: {{ r.periodo }}{% if r.ore %}
+Ore: {{ r.ore }}{% endif %}{% if r.verso %}
+Timbratura mancante: {{ r.get_verso_display }}{% endif %}{% if r.causale %}
+Causale: {{ r.causale }}{% endif %}{% if r.motivazione %}
+Motivazione: {{ r.motivazione }}{% endif %}
+
+Per approvarla o respingerla: {{ url }}
+{% endautoescape %}

@@ -11,4 +11,7 @@ urlpatterns = [
     path("documenti/<int:pk>/", portale.documento, name="documento"),
     path("dati/", portale.dati, name="dati"),
     path("password/", portale.password, name="password"),
+    path("timbrature/", portale.timbrature_vista, name="timbrature"),
+    path("richieste/", portale.richieste_vista, name="richieste"),
+    path("richieste/<int:pk>/ritira/", portale.richiesta_ritira, name="richiesta_ritira"),
 ]

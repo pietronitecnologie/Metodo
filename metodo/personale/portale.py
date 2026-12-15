@@ -6,6 +6,7 @@ o lo scaricamento di un documento lo segna come letto e resta nella traccia di l
 
 from __future__ import annotations
 
+import datetime as dt
 import time
 from collections.abc import Callable
 from functools import wraps
@@ -15,11 +16,15 @@ from django.contrib import messages
 from django.core.cache import cache
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST
 
-from . import servizi
-from .models import CAMPI_PERSONALI, AzioneAccesso, Dipendente, Documento
+from metodo.timbrature import servizi as timbrature
+
+from . import richieste, servizi
+from .forms import RichiestaForm
+from .models import CAMPI_PERSONALI, AzioneAccesso, Dipendente, Documento, Richiesta, StatoRichiesta
 
 CHIAVE = "personale_dipendente"
 ULTIMA = "personale_ultima_attivita"
@@ -153,3 +158,80 @@ def password(request: HttpRequest, d: Dipendente) -> HttpResponse:
             messages.success(request, "Password cambiata.")
             return redirect("portale:home")
     return render(request, "personale/portale/password.html", {"d": d, "errore": errore})
+
+
+MESI = ["", "Gennaio", "Febbraio", "Marzo", "Aprile", "Maggio", "Giugno", "Luglio", "Agosto", "Settembre",
+        "Ottobre", "Novembre", "Dicembre"]  # fmt: skip
+GIORNI = ["lun", "mar", "mer", "gio", "ven", "sab", "dom"]
+
+
+@richiede_dipendente
+def timbrature_vista(request: HttpRequest, d: Dipendente) -> HttpResponse:
+    """Le proprie timbrature del mese, in sola lettura; da ogni giorno si apre una richiesta di giustificativo."""
+    oggi = timezone.localdate()
+    v = request.GET.get("mese", "")
+    try:
+        mese = dt.date(int(v[:4]), int(v[5:7]), 1)
+    except (ValueError, IndexError):
+        mese = oggi.replace(day=1)
+    mese = min(mese, oggi.replace(day=1))
+    fine = min((mese + dt.timedelta(days=32)).replace(day=1) - dt.timedelta(days=1), oggi)
+    giornate = timbrature.cartellino(mese, fine, d.lavoratore_id, giorni_vuoti=True)
+    giornate.sort(key=lambda g: g.giorno, reverse=True)
+    in_corso = list(
+        Richiesta.objects.filter(dipendente=d, dal__lte=fine, stato=StatoRichiesta.IN_ATTESA).select_related("causale")
+    )
+    righe = []
+    for g in giornate:
+        pendenti = [r for r in in_corso if r.dal <= g.giorno <= r.ultimo_giorno]
+        righe.append({"g": g, "nome_giorno": GIORNI[g.giorno.weekday()], "richieste": pendenti})
+    precedente = (mese - dt.timedelta(days=1)).replace(day=1)
+    successivo = (mese + dt.timedelta(days=32)).replace(day=1)
+    return render(
+        request,
+        "personale/portale/timbrature.html",
+        {
+            "d": d,
+            "righe": righe,
+            "totali": timbrature.totali(giornate),
+            "nome_mese": f"{MESI[mese.month]} {mese.year}",
+            "precedente": f"{precedente:%Y-%m}",
+            "successivo": f"{successivo:%Y-%m}" if successivo <= oggi else "",
+        },
+    )
+
+
+@richiede_dipendente
+@require_http_methods(["GET", "POST"])
+def richieste_vista(request: HttpRequest, d: Dipendente) -> HttpResponse:
+    iniziale = {k: request.GET[k] for k in ("tipo", "dal", "verso") if request.GET.get(k)}
+    form = RichiestaForm(request.POST or None, initial=iniziale or {"dal": timezone.localdate()})
+    errore = ""
+    if request.method == "POST" and form.is_valid():
+        try:
+            r = richieste.crea(d, form.cleaned_data)
+        except servizi.OperazioneNonValida as exc:
+            errore = str(exc)
+        else:
+            messages.success(request, f"Richiesta inviata: {r.get_tipo_display().lower()} {r.periodo}.")
+            return redirect("portale:richieste")
+    elenco = Richiesta.objects.filter(dipendente=d).select_related("causale")[:100]
+    return render(
+        request,
+        "personale/portale/richieste.html",
+        {"d": d, "form": form, "errore": errore, "elenco": elenco},
+        status=400 if errore or form.errors else 200,
+    )
+
+
+@richiede_dipendente
+@require_POST
+def richiesta_ritira(request: HttpRequest, d: Dipendente, pk: int) -> HttpResponse:
+    r = get_object_or_404(Richiesta, pk=pk, dipendente=d)
+    try:
+        richieste.ritira(r, d)
+    except servizi.OperazioneNonValida as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, "Richiesta ritirata.")
+    return redirect("portale:richieste")
