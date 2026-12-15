@@ -1305,6 +1305,7 @@ class Prelievo:
             descrizione=descrizione,
             stato=StatoTicket.APERTO,
             ordine=ordine,
+            **({"committente_id": ordine.committente_id} if ordine is not None else {}),
             aperto_da=self.imp.utenti.get(t.get("created_by_id")),
             aperto_il=aperto_il,
             assegnato_a=self.imp.utenti.get(t.get("assigned_to_id")),

@@ -1,3 +1,4 @@
+{% load metodo %}
 <div class="d-flex align-items-center gap-2 mb-1 small">
   <span class="me-auto">{{ pagina.paginator.count }} ticket</span>
   <a class="btn btn-sm btn-outline-secondary" href="?{{ request.GET.urlencode }}&formato=xlsx">Excel</a>
@@ -11,9 +12,9 @@
     <td class="small">{{ t.get_categoria_display }}</td>
     <td><span class="dm-ticket-prio dm-ticket-prio-{{ t.priorita }}">{{ t.get_priorita_display }}</span></td>
     <td><span class="dm-ticket-stato dm-ticket-stato-{{ t.stato }}">{{ t.get_stato_display }}</span></td>
-    <td class="small text-nowrap">{{ t.aperto_il|date:"d/m/Y H:i" }}<div class="text-muted">{{ t.aperto_da.get_full_name|default:t.aperto_da.username }}</div></td>
-    <td class="small">{% if t.assegnato_a %}{{ t.assegnato_a.get_full_name|default:t.assegnato_a.username }}{% else %}<span class="text-muted">—</span>{% endif %}</td>
+    <td class="small text-nowrap">{{ t.aperto_il|date:"d/m/Y H:i" }}<div class="text-muted">{{ t.aperto_da|nome_utente }}</div></td>
+    <td class="small">{% if t.assegnato_a %}{{ t.assegnato_a|nome_utente }}{% else %}<span class="text-muted">—</span>{% endif %}</td>
     <td class="text-end">{% include "ticket/_ore.html" with o=t.ore %}</td>
-  </tr>{% empty %}<tr><td colspan="9" class="text-center text-muted py-4">Nessun ticket.</td></tr>{% endfor %}</tbody>
+  </tr>{% empty %}<tr><td colspan="9" class="text-center text-muted py-4">{% if solo_non_chiusi and totale_visibili %}Nessun ticket da gestire: sono tutti chiusi. <a href="?stato=">Mostra tutti i {{ totale_visibili }} ticket</a>{% else %}Nessun ticket.{% endif %}</td></tr>{% endfor %}</tbody>
 </table></div>
 {% include "_paginazione_filtri.html" %}

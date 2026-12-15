@@ -165,6 +165,10 @@ def apri(utente: Any, **campi: Any) -> Ticket:
         campi["ordine"] = riga.ordine
     if riga is not None and riga.ordine_id != campi["ordine"].pk:
         raise ValidationError("La riga non è di questo ordine.")
+    if campi.get("ordine") is not None:
+        campi["committente"] = campi["ordine"].committente  # il ticket segue il cliente dell'ordine
+    elif campi.get("committente") is None:
+        campi.pop("committente", None)  # il committente predefinito
     t = Ticket.objects.create(aperto_da=utente, **campi)
     _evento(t, TipoEvento.APERTURA, utente, t.descrizione, t.aperto_il)
     if t.assegnato_a_id:

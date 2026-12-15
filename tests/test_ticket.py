@@ -123,6 +123,9 @@ def test_pagine_e_apertura_dall_ordine(client, addetto, dati):
     assert t.is_chiuso and t.eventi.filter(testo="Visti 3 pezzi").exists()
     elenco = client.get("/ticket/").content.decode()
     assert "Graffi" not in elenco  # di base solo i non chiusi
+    assert "sono tutti chiusi" in elenco and "Mostra tutti i 1 ticket" in elenco
+    assert 'hx-trigger="change, submit"' in elenco  # il filtro si applica cambiando la tendina
+    assert "Graffi" in client.get("/ticket/", {"stato": "CHI"}, HTTP_HX_REQUEST="true").content.decode()
     assert "Graffi" in client.get("/ticket/", {"stato": ""}).content.decode()
     assert client.get("/ticket/", {"stato": "", "formato": "xlsx"}).status_code == 200
 

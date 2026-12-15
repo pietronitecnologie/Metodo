@@ -29,3 +29,12 @@ def ore(valore: Any) -> str:
         return hhmm(valore)
     except (ArithmeticError, ValueError, TypeError):
         return str(valore)
+
+
+@register.filter
+def nome_utente(utente: Any, vuoto: str = "") -> str:
+    """Nome e cognome dell'utente, o il nome utente; ``vuoto`` se manca (es. ticket importati da un utente
+    che non esiste più). Al posto di ``u.get_full_name|default:u.username``, che va in errore se l'utente è None."""
+    if utente is None:
+        return vuoto
+    return utente.get_full_name() or utente.username

@@ -12,6 +12,8 @@ from django.urls import reverse
 from django.utils import timezone
 from simple_history.models import HistoricalRecords
 
+from metodo.committenti.models import predefinito_id
+
 
 class Stato(models.TextChoices):
     APERTO = "APE", "Aperto"
@@ -47,6 +49,14 @@ class Ticket(models.Model):
     categoria = models.CharField("categoria", max_length=3, choices=Categoria.choices, default=Categoria.ALTRO)
     priorita = models.CharField("priorità", max_length=1, choices=Priorita.choices, default=Priorita.NORMALE)
     stato = models.CharField("stato", max_length=3, choices=Stato.choices, default=Stato.APERTO, db_index=True)
+    # Il ticket è del cliente committente (quello dell'ordine, se c'è), non di chi lo apre.
+    committente = models.ForeignKey(
+        "committenti.Committente",
+        on_delete=models.PROTECT,
+        related_name="ticket",
+        default=predefinito_id,
+        verbose_name="cliente committente",
+    )
     ordine = models.ForeignKey(
         "ordini.Ordine", on_delete=models.SET_NULL, null=True, blank=True, related_name="ticket", verbose_name="ordine"
     )

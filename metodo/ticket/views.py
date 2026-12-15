@@ -5,7 +5,6 @@ import io
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
-from django.db.models import Q
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
@@ -24,11 +23,11 @@ def _base():  # type: ignore[no-untyped-def]
 
 
 def _visibili(request: HttpRequest, qs=None):  # type: ignore[no-untyped-def]
-    """I ticket del committente scelto (o di quelli dell'utente); quelli senza ordine li vedono tutti."""
+    """I ticket del cliente committente scelto (o di quelli dell'utente), chiunque li abbia aperti."""
     qs = qs if qs is not None else _base()
     c = committenti.corrente(request)
     visibili = [c.pk] if c is not None else committenti.accessibili(request.user)
-    return qs.filter(Q(ordine__isnull=True) | Q(ordine__committente__in=visibili))
+    return qs.filter(committente__in=visibili)
 
 
 @require_GET
@@ -46,6 +45,9 @@ def lista(request: HttpRequest) -> HttpResponse:
     contesto = {
         "form": form,
         "pagina": Paginator(elenco, 50).get_page(request.GET.get("pagina")),
+        # Con il filtro di base («Non chiusi») vuoto, la tabella propone di vedere anche i chiusi.
+        "solo_non_chiusi": aperti and not elenco,
+        "totale_visibili": _visibili(request, Ticket.objects.all()).count() if aperti and not elenco else 0,
         "stat": servizi.statistiche(_visibili(request, Ticket.objects.all())),
     }
     template = "ticket/_tabella.html" if request.htmx else "ticket/lista.html"
@@ -59,13 +61,17 @@ def nuovo(request: HttpRequest) -> HttpResponse:
     if request.method == "GET" and (pk := request.GET.get("ordine", "")).isdigit():
         ordine = committenti.ordine_o_404(request, int(pk))
     form = NuovoTicketForm(
-        request.POST or None, ordine=ordine, ordini=committenti.filtra(Ordine.objects.all(), request)
+        request.POST or None,
+        ordine=ordine,
+        ordini=committenti.filtra(Ordine.objects.all(), request),
+        corrente=committenti.corrente(request),
+        clienti=committenti.accessibili(request.user),
     )
     if request.GET.get("riga", "").isdigit() and not form.is_bound:
         form.fields["riga"].initial = int(request.GET["riga"])
     if request.method == "POST" and form.is_valid():
         try:
-            t = servizi.apri(request.user, **form.cleaned_data)
+            t = servizi.apri(request.user, **form.dati_ticket())
         except ValidationError as exc:
             form.add_error("riga", exc)
         else:

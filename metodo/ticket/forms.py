@@ -20,15 +20,38 @@ class CampoUtente(forms.ModelChoiceField):
 class NuovoTicketForm(forms.ModelForm):
     ordine = CampoOrdine(required=False, help_text="Facoltativo: l'ordine a cui si riferisce il ticket.")
     assegnato_a = CampoUtente(queryset=None, required=False, label="Assegna a", empty_label="— nessuno —")
+    committente = forms.ModelChoiceField(
+        queryset=None,
+        required=False,
+        label="Cliente",
+        empty_label=None,
+        help_text="Il cliente a cui appartiene il ticket (con un ordine, è quello dell'ordine).",
+    )
 
     class Meta:
         model = Ticket
-        fields = ["titolo", "categoria", "priorita", "ordine", "riga", "descrizione", "assegnato_a"]
+        fields = ["titolo", "categoria", "priorita", "committente", "ordine", "riga", "descrizione", "assegnato_a"]
         widgets = {"descrizione": forms.Textarea(attrs={"rows": 5})}
 
-    def __init__(self, *args: Any, ordine: Ordine | None = None, ordini: Any = None, **kw: Any) -> None:
+    def __init__(
+        self,
+        *args: Any,
+        ordine: Ordine | None = None,
+        ordini: Any = None,
+        corrente: Any = None,
+        clienti: Any = None,
+        **kw: Any,
+    ) -> None:
         super().__init__(*args, **kw)
         self.fields["ordine"].base = ordini  # v3: solo gli ordini dei committenti visibili
+        # Il cliente si sceglie solo lavorando su «tutti» con più clienti; altrimenti è quello corrente.
+        self.corrente = corrente
+        if corrente is not None or clienti is None or clienti.count() < 2:
+            self.corrente = corrente or (clienti.first() if clienti is not None else None)
+            del self.fields["committente"]
+        else:
+            self.fields["committente"].queryset = clienti
+            self.fields["committente"].required = True
         self.fields["assegnato_a"].queryset = servizi.incaricabili()
         ordine = ordine or self._ordine_scritto()
         righe: QuerySet[RigaOrdine] = RigaOrdine.objects.none()
@@ -44,6 +67,11 @@ class NuovoTicketForm(forms.ModelForm):
             if nome != "ordine":
                 classe = "form-select" if isinstance(campo.widget, forms.Select) else "form-control"
                 campo.widget.attrs.setdefault("class", classe)
+
+    def dati_ticket(self) -> dict[str, Any]:
+        dati = dict(self.cleaned_data)
+        dati.setdefault("committente", self.corrente)
+        return dati
 
     def _ordine_scritto(self) -> Ordine | None:
         valore = self.data.get("ordine") if self.is_bound else None

@@ -17,7 +17,7 @@
 </div>
 {% if stat.per_categoria %}<div class="small text-muted mb-2">Ore medie per chiudere (ultimi {{ stat.giorni }} giorni):
   {% for nome, n, media in stat.per_categoria %}<span class="me-2"><strong>{{ nome }}</strong> {{ media }} ({{ n }})</span>{% endfor %}</div>{% endif %}
-<form class="card card-body mb-3 py-2" method="get" hx-get="{% url 'ticket:lista' %}" hx-target="#tabella-ticket" hx-push-url="true">
+<form class="card card-body mb-3 py-2" method="get" hx-get="{% url 'ticket:lista' %}" hx-target="#tabella-ticket" hx-push-url="true" hx-trigger="change, submit">
   <div class="row g-2 align-items-end">
     {% for campo in form %}<div class="col-6 col-md-2"><label class="form-label small mb-0" for="{{ campo.id_for_label }}">{{ campo.label }}</label>{{ campo }}</div>{% endfor %}
   </div>

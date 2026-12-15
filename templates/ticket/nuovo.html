@@ -9,6 +9,7 @@
   <div class="card-body">
     {% for e in form.non_field_errors %}<div class="alert alert-danger py-1">{{ e }}</div>{% endfor %}
     {% include "_campo.html" with campo=form.titolo %}
+    {% if form.committente %}{% include "_campo.html" with campo=form.committente %}{% endif %}
     <div class="row g-2">
       <div class="col-md-6">{% include "_campo.html" with campo=form.categoria %}</div>
       <div class="col-md-6">{% include "_campo.html" with campo=form.priorita %}</div>

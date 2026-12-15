@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load metodo %}
 {% block titolo %}Ticket #{{ t.pk }}{% endblock %}
 {% block contenuto %}
 <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
@@ -12,10 +13,10 @@
     <div class="card mb-3"><div class="card-body py-2"><div class="row dm-dati">
       <div class="col-6 col-md-3"><div class="text-muted">Ordine</div>{% if t.ordine %}<a href="{{ t.ordine.get_absolute_url }}">{{ t.ordine.codice_breve }}</a>{% if t.riga %} · riga {{ t.riga.n_riga }} <span class="text-muted">({{ t.riga.articolo }})</span>{% endif %}{% else %}—{% endif %}</div>
       <div class="col-6 col-md-3"><div class="text-muted">Categoria</div>{{ t.get_categoria_display }}</div>
-      <div class="col-6 col-md-3"><div class="text-muted">Aperto</div>{{ t.aperto_il|date:"d/m/Y H:i" }}<div class="small">{{ t.aperto_da.get_full_name|default:t.aperto_da.username }}</div></div>
-      <div class="col-6 col-md-3"><div class="text-muted">Assegnato a</div>{% if t.assegnato_a %}{{ t.assegnato_a.get_full_name|default:t.assegnato_a.username }}{% else %}—{% endif %}</div>
+      <div class="col-6 col-md-3"><div class="text-muted">Aperto</div>{{ t.aperto_il|date:"d/m/Y H:i" }}<div class="small">{{ t.aperto_da|nome_utente }}</div></div>
+      <div class="col-6 col-md-3"><div class="text-muted">Assegnato a</div>{% if t.assegnato_a %}{{ t.assegnato_a|nome_utente }}{% else %}—{% endif %}</div>
       <div class="col-6 col-md-3"><div class="text-muted">Preso in carico</div>{{ t.preso_in_carico_il|date:"d/m/Y H:i"|default:"—" }}</div>
-      <div class="col-6 col-md-3"><div class="text-muted">Chiuso</div>{% if t.chiuso_il %}{{ t.chiuso_il|date:"d/m/Y H:i" }}<div class="small">{{ t.chiuso_da.get_full_name|default:t.chiuso_da.username }}</div>{% else %}—{% endif %}</div>
+      <div class="col-6 col-md-3"><div class="text-muted">Chiuso</div>{% if t.chiuso_il %}{{ t.chiuso_il|date:"d/m/Y H:i" }}<div class="small">{{ t.chiuso_da|nome_utente }}</div>{% else %}—{% endif %}</div>
     </div></div></div>
 
     <div class="card mb-3"><div class="card-header"><strong>Ore</strong>{% if t.ore.in_corso %} <span class="small text-muted">— il ticket è aperto: le ore salgono</span>{% endif %}</div>
@@ -36,7 +37,7 @@
     <div class="card mb-3"><div class="card-header"><strong>Cronologia</strong></div>
       <ul class="list-group list-group-flush small">
         {% for e in eventi %}<li class="list-group-item{% if e.tipo != 'COM' %} text-muted{% endif %}">
-          <div class="d-flex"><strong class="me-auto">{{ e.autore.get_full_name|default:e.autore.username|default:"—" }}{% if e.tipo != 'COM' %} · {{ e.get_tipo_display|lower }}{% endif %}</strong><span>{{ e.momento|date:"d/m/Y H:i" }}</span></div>
+          <div class="d-flex"><strong class="me-auto">{{ e.autore|nome_utente:"—" }}{% if e.tipo != 'COM' %} · {{ e.get_tipo_display|lower }}{% endif %}</strong><span>{{ e.momento|date:"d/m/Y H:i" }}</span></div>
           {% if e.testo %}<div style="white-space: pre-wrap">{{ e.testo }}</div>{% endif %}</li>{% endfor %}
       </ul>
       {% if puo_commentare %}<div class="card-body border-top">
@@ -65,7 +66,7 @@
     {% if puo_gestire and not t.is_chiuso %}<div class="card mb-3"><div class="card-header"><strong>Gestione</strong></div><div class="card-body">
       <form method="post" action="{% url 'ticket:azione' t.pk %}" class="d-flex gap-1 mb-2">{% csrf_token %}<input type="hidden" name="azione" value="assegna">
         <select class="form-select form-select-sm" name="utente" aria-label="Assegna a"><option value="">— nessuno —</option>
-          {% for u in incaricabili %}<option value="{{ u.pk }}" {% if u.pk == t.assegnato_a_id %}selected{% endif %}>{{ u.get_full_name|default:u.username }}</option>{% endfor %}</select>
+          {% for u in incaricabili %}<option value="{{ u.pk }}" {% if u.pk == t.assegnato_a_id %}selected{% endif %}>{{ u|nome_utente }}</option>{% endfor %}</select>
         <button class="btn btn-sm btn-outline-primary">Assegna</button></form>
       <form method="post" action="{% url 'ticket:azione' t.pk %}" class="d-flex gap-1">{% csrf_token %}<input type="hidden" name="azione" value="priorita">
         <select class="form-select form-select-sm" name="priorita" aria-label="Priorità">{% for v, l in priorita %}<option value="{{ v }}" {% if v == t.priorita %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
