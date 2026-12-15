@@ -98,3 +98,18 @@ def test_permessi(client):
     client.force_login(op)
     assert client.post(URL, _dati()).status_code == 403
     assert not Ordine.objects.exists()
+
+
+def test_maiuscole_e_solo_cifre(client, capo):
+    r = client.post(
+        URL,
+        _dati(appendice="t1", cliente="c01", articolo=["art-a", "", ""], variante=["v1", "", ""], qta=["3", "", ""]),
+    )
+    ordine = Ordine.objects.get()
+    assert r.status_code == 302 and (ordine.appendice, ordine.cliente) == ("T1", "C01")
+    assert list(ordine.righe.values_list("articolo", "variante")) == [("ART-A", "V1")]
+    for campo, valore in (("serie", "A1"), ("numero", "44-00")):
+        r = client.post(URL, _dati(**{"numero": "4401", campo: valore}))
+        assert r.status_code == 400 and "solo numeri" in r.content.decode(), campo
+    html = client.get("/importazione/?scheda=manuale").content.decode()
+    assert html.count("data-solo-cifre") >= 2 and 'name="appendice"' in html

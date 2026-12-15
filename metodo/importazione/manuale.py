@@ -60,14 +60,16 @@ def _numero_txt(d: Decimal) -> str:
 
 
 def chiave(serie: str, numero: str, appendice: str, anno: Any) -> ft.ChiaveOrdine:
-    serie = _testo(serie, "Serie").upper()
+    """Serie e numero solo cifre (completate con gli zeri), appendice sempre maiuscola."""
+    serie = _testo(serie, "Serie")
     numero = _testo(numero, "Numero")
     if not serie or not numero:
         raise OrdineManualeNonValido("Serie e numero dell'ordine sono obbligatori.")
-    if serie.isdigit():
-        serie = serie.zfill(5)
-    if numero.isdigit():
-        numero = numero.zfill(7)
+    if not (serie.isascii() and serie.isdigit()):
+        raise OrdineManualeNonValido(f"La serie deve contenere solo numeri ({serie!r}).")
+    if not (numero.isascii() and numero.isdigit()):
+        raise OrdineManualeNonValido(f"Il numero d'ordine deve contenere solo numeri ({numero!r}).")
+    serie, numero = serie.zfill(5), numero.zfill(7)
     try:
         anno_i = int(str(anno).strip())
     except (TypeError, ValueError):
@@ -79,7 +81,7 @@ def chiave(serie: str, numero: str, appendice: str, anno: Any) -> ft.ChiaveOrdin
 
 def componi_txt(k: ft.ChiaveOrdine, cliente: str, righe: list[RigaManuale]) -> bytes:
     """Il file .txt equivalente all'ordine (stesso formato dei file del fornitore)."""
-    cliente = _testo(cliente, "Codice cliente")
+    cliente = _testo(cliente, "Codice cliente").upper()
     valide = [r for r in righe if not r.vuota]
     if not valide:
         raise OrdineManualeNonValido("Inserisci almeno una riga.")
@@ -98,7 +100,7 @@ def componi_txt(k: ft.ChiaveOrdine, cliente: str, righe: list[RigaManuale]) -> b
     ]
     linee = [ft.SEPARATORE.join(intestazione)]
     for n, r in enumerate(valide, start=1):
-        articolo = _testo(r.articolo, f"Riga {n}, articolo")
+        articolo = _testo(r.articolo, f"Riga {n}, articolo").upper()
         if not articolo:
             raise OrdineManualeNonValido(f"Riga {n}: manca l'articolo.")
         qta = _decimale(r.qta, "quantità", n)
@@ -117,7 +119,7 @@ def componi_txt(k: ft.ChiaveOrdine, cliente: str, righe: list[RigaManuale]) -> b
             f"{n:07d}",
             r.scadenza.strftime("%d%m%Y"),
             articolo,
-            _testo(r.variante, f"Riga {n}, variante"),
+            _testo(r.variante, f"Riga {n}, variante").upper(),
             _numero_txt(qta),
             _numero_txt(prezzo),
             cliente,
