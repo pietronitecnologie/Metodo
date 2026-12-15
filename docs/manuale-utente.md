@@ -980,6 +980,10 @@ una riga per dipendente e una colonna per giorno.
 chiusure, formazione…), eventualmente legati a uno o più dipendenti, e le **scadenze** del personale (queste
 solo per chi gestisce il personale; si possono nascondere).
 
+Filtri: tipo di evento, con o senza scadenze, **reparto** e **dipendente**, a cascata come nel calendario ferie
+(reparti del cliente scelto in alto, anche senza dipendenti). Con un reparto o un dipendente scelto restano gli
+eventi generali e quelli che riguardano quei dipendenti, con le loro scadenze e assenze.
+
 ### Tabelle
 
 **Risorse umane → Tabelle**: categorie di documento (visibili o no al dipendente) e tipi di scadenza con i

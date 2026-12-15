@@ -326,7 +326,7 @@ def test_calendario_eventi_e_scadenze(client, hr, mario):
     solo = _dai(User.objects.create_user("seg"), F.PERSONALE_CALENDARIO)
     client.force_login(solo)
     html = client.get(reverse("personale:calendario")).content.decode()
-    assert "Visite periodiche" in html and "Rossi Mario" not in html
+    assert "Visite periodiche" in html and "Visita medica: Rossi Mario" not in html
     assert client.get(reverse("personale:dipendenti")).status_code == 403
     client.post(reverse("personale:evento", args=[e.pk]), {"azione": "elimina"})
     assert not EventoCalendario.objects.exists()
@@ -472,3 +472,39 @@ def _file(nome):
     from django.core.files.uploadedfile import SimpleUploadedFile
 
     return SimpleUploadedFile(nome, PDF, content_type="application/pdf")
+
+
+def test_calendario_amministrativo_reparto_e_dipendente(client, hr):
+    from metodo.committenti.models import Committente
+    from metodo.core.models import Reparto
+
+    abb = Committente.objects.create(codice="ABB", nome="ABB")
+    altro = Committente.objects.create(codice="ALT", nome="Altro")
+    cab = Reparto.objects.create(codice="CAB", nome="Cablaggio ABB")
+    cab.committenti.add(abb)
+    Reparto.objects.create(codice="ALR", nome="Reparto Altro").committenti.add(altro)
+    mag = Reparto.objects.create(codice="MAG", nome="Magazzino ABB")
+    mag.committenti.add(abb)
+    uno = servizi.crea_dipendente(
+        Lavoratore.objects.create(nome="Uno", cognome="Cavi", matricola="41", committente=abb, reparto=cab)
+    )
+    due = servizi.crea_dipendente(
+        Lavoratore.objects.create(nome="Due", cognome="Scaffali", matricola="42", committente=abb, reparto=mag)
+    )
+    oggi = timezone.localdate()
+    generale = EventoCalendario.objects.create(titolo="Chiusura aziendale", data=oggi)
+    corso = EventoCalendario.objects.create(titolo="Corso cablaggio", data=oggi)
+    corso.dipendenti.add(uno)
+    visita = EventoCalendario.objects.create(titolo="Visita magazzino", data=oggi)
+    visita.dipendenti.add(due)
+    _scegli(client, abb)
+    url = reverse("personale:calendario") + f"?mese={oggi:%Y-%m}"
+    html = client.get(url).content.decode()
+    assert "Cablaggio ABB" in html and "Magazzino ABB" in html and "Reparto Altro" not in html
+    assert all(t in html for t in (generale.titolo, corso.titolo, visita.titolo))
+    html = client.get(url + f"&reparto={cab.pk}").content.decode()
+    assert "Corso cablaggio" in html and "Chiusura aziendale" in html and "Visita magazzino" not in html
+    assert "Scaffali Due</option>" not in html  # il menu dipendenti segue il reparto
+    html = client.get(url + f"&dipendente={due.pk}").content.decode()
+    assert "Visita magazzino" in html and "Corso cablaggio" not in html
+    assert f"reparto={cab.pk}" in client.get(url + f"&reparto={cab.pk}").content.decode()  # mesi: filtri mantenuti

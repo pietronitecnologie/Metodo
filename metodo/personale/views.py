@@ -7,6 +7,7 @@ import contextlib
 import datetime as dt
 from collections import defaultdict
 from typing import Any
+from urllib.parse import urlencode
 
 from django.contrib import messages
 from django.core.paginator import Paginator
@@ -654,6 +655,18 @@ def calendario_vista(request: HttpRequest) -> HttpResponse:
     tipo = request.GET.get("tipo", "")
     if tipo:
         eventi = eventi.filter(tipo=tipo)
+    # Reparto e dipendente (a cascata, nel cliente del selettore in alto): restano gli eventi generali e quelli
+    # che riguardano i dipendenti scelti; scadenze e assenze solo di quei dipendenti.
+    f = _cascata(request, Dipendente.objects.filter(attivo=True).select_related("lavoratore"))
+    scelta_dipendenti = f["qs"].order_by("lavoratore__cognome", "lavoratore__nome", "pk")
+    dipendente = request.GET.get("dipendente", "")
+    if not (dipendente.isdigit() and scelta_dipendenti.filter(pk=int(dipendente)).exists()):
+        dipendente = ""
+    mirati = scelta_dipendenti.filter(pk=int(dipendente)) if dipendente else scelta_dipendenti
+    filtrato = bool(f["reparto"] or dipendente)
+    if filtrato:
+        eventi = eventi.filter(Q(dipendenti=None) | Q(dipendenti__in=mirati)).distinct()
+    ids_mirati = set(mirati.values_list("pk", flat=True))
     for e in eventi:
         giorno = max(e.data, inizio)
         while giorno <= min(e.ultimo_giorno, fine):
@@ -663,14 +676,14 @@ def calendario_vista(request: HttpRequest) -> HttpResponse:
     con_scadenze = ha_permesso(request.user, F.PERSONALE_GESTIRE) and request.GET.get("scadenze") != "0"
     if con_scadenze:
         for v in servizi.scadenzario(committenti=_ambito(request)):
-            if inizio <= v.data <= fine:
+            if inizio <= v.data <= fine and v.dipendente.pk in ids_mirati:
                 per_giorno[v.data].append({"scadenza": v, "url": v.dipendente.get_absolute_url() + "?scheda=scadenze"})
     # Ferie e assenze approvate (a chi gestisce il personale o approva le richieste).
     con_assenze = ha_permesso(request.user, F.PERSONALE_GESTIRE, F.PERSONALE_RICHIESTE) and not tipo
     if con_assenze:
         assenze = (
             _perimetro(request, Richiesta.objects.all(), "dipendente__")
-            .filter(stato=StatoRichiesta.APPROVATA, dal__lte=fine)
+            .filter(stato=StatoRichiesta.APPROVATA, dal__lte=fine, dipendente__in=mirati)
             .exclude(tipo=TipoRichiesta.MANCATA)
             .filter(Q(al__gte=inizio) | Q(al=None, dal__gte=inizio))
             .select_related("dipendente__lavoratore")
@@ -702,6 +715,19 @@ def calendario_vista(request: HttpRequest) -> HttpResponse:
             "tipi": EventoCalendario._meta.get_field("tipo").choices,
             "con_scadenze": con_scadenze,
             "puo_scadenze": ha_permesso(request.user, F.PERSONALE_GESTIRE),
+            "f": {**f, "dipendente": dipendente, "scelta_dipendenti": scelta_dipendenti},
+            "filtri": urlencode(
+                {
+                    k: v
+                    for k, v in (
+                        ("tipo", tipo),
+                        ("scadenze", "" if con_scadenze else "0"),
+                        ("reparto", f["reparto"]),
+                        ("dipendente", dipendente),
+                    )
+                    if v
+                }
+            ),
         },
     )
 
