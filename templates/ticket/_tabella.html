@@ -24,8 +24,8 @@
     </td>{% endfor %}</tr>{% endfor %}</tbody>
 </table></div>
 {% else %}
-<div class="table-responsive"><table class="table table-sm table-hover bg-white align-middle">
-  <thead><tr><th>N°</th><th>Titolo</th><th>Ordine</th><th>Categoria</th><th>Priorità</th><th>Stato</th><th>Aperto</th><th>Assegnato a</th><th class="text-end">Ore</th></tr></thead>
+<div class="table-responsive"><table class="table table-sm table-hover bg-white align-middle" data-dm-url="{{ request.get_full_path }}">
+  <thead><tr><th data-dm-campo="numero">N°</th><th data-dm-campo="titolo">Titolo</th><th data-dm-campo="ordine">Ordine</th><th data-dm-campo="categoria">Categoria</th><th data-dm-campo="priorita">Priorità</th><th data-dm-campo="stato">Stato</th><th data-dm-campo="aperto">Aperto</th><th data-dm-campo="assegnato">Assegnato a</th><th class="text-end">Ore</th></tr></thead>
   <tbody>{% for t in pagina %}<tr>
     <td class="text-nowrap"><a href="{{ t.get_absolute_url }}">#{{ t.pk }}</a></td>
     <td><a class="text-body" href="{{ t.get_absolute_url }}">{{ t.titolo }}</a></td>

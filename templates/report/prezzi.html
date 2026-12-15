@@ -20,8 +20,8 @@
   <a class="btn btn-sm btn-outline-primary" href="?{{ request.GET.urlencode }}&formato=xlsx">Excel</a>
 </form>
 <p>{{ pagina.paginator.count }} righe — differenza complessiva <strong class="{% if totale > 0 %}text-success{% elif totale < 0 %}text-danger{% endif %}">{{ totale|floatformat:2 }} €</strong></p>
-<div class="table-responsive"><table class="table table-sm bg-white align-middle small">
-  <thead><tr><th>Ordine</th><th>Riga</th><th>Articolo</th><th>Var.</th><th class="text-end">Qtà</th><th class="text-end">Prezzo riga</th><th class="text-end">Prezzo anagrafica</th><th class="text-end">Diff. unit.</th><th class="text-end">Diff. totale</th>{% if filtri.origine == 'bolle' %}<th>DDT</th><th>Consegna</th>{% else %}<th>Stato</th><th>Scadenza</th>{% endif %}</tr></thead>
+<div class="table-responsive"><table class="table table-sm bg-white align-middle small" data-dm-url="{{ request.get_full_path }}">
+  <thead><tr><th data-dm-campo="ordine">Ordine</th><th data-dm-campo="riga">Riga</th><th data-dm-campo="articolo">Articolo</th><th data-dm-campo="variante">Var.</th><th data-dm-campo="qta" class="text-end">Qtà</th><th data-dm-campo="prezzo" class="text-end">Prezzo riga</th><th data-dm-campo="anagrafica" class="text-end">Prezzo anagrafica</th><th data-dm-campo="diff" class="text-end">Diff. unit.</th><th data-dm-campo="diff_totale" class="text-end">Diff. totale</th>{% if filtri.origine == 'bolle' %}<th data-dm-campo="ddt">DDT</th><th data-dm-campo="consegna">Consegna</th>{% else %}<th>Stato</th><th data-dm-campo="scadenza">Scadenza</th>{% endif %}</tr></thead>
   <tbody>{% for r in pagina %}<tr>
     <td><a href="{{ r.ordine.get_absolute_url }}">{{ r.ordine.codice_breve }}</a></td><td>{{ r.n_riga }}</td><td>{{ r.articolo }}</td><td>{{ r.variante }}</td>
     <td class="text-end">{{ r.qta|floatformat:"-3" }}</td><td class="text-end">{{ r.prezzo_unitario|default_if_none:"—" }}</td><td class="text-end">{{ r.prezzo_rif|default_if_none:"—" }}</td>

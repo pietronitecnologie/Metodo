@@ -25,8 +25,8 @@
     <div class="col-md-2"><button class="btn btn-sm btn-primary w-100">Filtra</button></div>
   </div>
 </form>
-<div class="table-responsive"><table class="table table-sm bg-white align-middle">
-  <thead><tr><th>Articolo</th><th>Descrizione</th><th>Reparto</th><th>UM</th><th class="text-end">Prezzo €</th><th>Prezzo dal</th><th></th></tr></thead>
+<div class="table-responsive"><table class="table table-sm bg-white align-middle" data-dm-url="{{ request.get_full_path }}">
+  <thead><tr><th data-dm-campo="codice">Articolo</th><th data-dm-campo="descrizione">Descrizione</th><th data-dm-campo="reparto">Reparto</th><th data-dm-campo="um">UM</th><th data-dm-campo="prezzo" class="text-end">Prezzo €</th><th data-dm-campo="data_prezzo">Prezzo dal</th><th></th></tr></thead>
   <tbody>
   {% for a in pagina %}<tr>
     <td class="fw-semibold">{{ a.codice }}

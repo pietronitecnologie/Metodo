@@ -3,7 +3,7 @@
 {% block contenuto %}
 <div class="d-flex align-items-center mb-2"><h1 class="h4 me-auto mb-0">Problemi di importazione {% if gestiti %}gestiti{% else %}da gestire{% endif %}</h1>
   <a class="btn btn-sm btn-outline-secondary" href="?gestiti={% if gestiti %}0{% else %}1{% endif %}">{% if gestiti %}Da gestire{% else %}Già gestiti{% endif %}</a></div>
-<table class="table table-sm bg-white align-middle"><thead><tr><th>Quando</th><th>Livello</th><th>Problema</th><th>File</th><th></th></tr></thead><tbody>
+<table class="table table-sm bg-white align-middle" data-dm-url="{{ request.get_full_path }}"><thead><tr><th data-dm-campo="quando">Quando</th><th data-dm-campo="livello">Livello</th><th data-dm-campo="problema">Problema</th><th data-dm-campo="file">File</th><th></th></tr></thead><tbody>
 {% for p in pagina %}<tr><td class="text-nowrap">{{ p.creato_il|date:"d/m/Y H:i" }}</td>
   <td><span class="badge text-bg-{% if p.livello == 'ERR' %}danger{% else %}warning{% endif %}">{{ p.get_livello_display }}</span></td>
   <td>{{ p.messaggio }}{% if p.ordine %} — <a href="{{ p.ordine.get_absolute_url }}">ordine</a>{% endif %}</td>

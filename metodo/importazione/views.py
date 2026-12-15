@@ -11,10 +11,39 @@ from django.views.decorators.http import require_POST
 
 from metodo.anagrafica.models import Articolo
 from metodo.committenti import servizi as committenti
+from metodo.core import colonne
+from metodo.core.colonne import Colonna
 from metodo.core.permessi import F, richiede_permesso
 
 from . import manuale, posta, servizi
 from .models import FileImportato, ProblemaImportazione, StatoCasella
+
+
+def _colonne_file():  # type: ignore[no-untyped-def]
+    from .models import OrigineFile, StatoFile
+
+    return {
+        "quando": Colonna("creato_il", tipo="dataora"),
+        "cliente": Colonna("committente__nome"),
+        "file": Colonna("nome"),
+        "origine": Colonna("origine", scelte=OrigineFile.choices),
+        "esito": Colonna("stato", scelte=StatoFile.choices),
+        "nuovi": Colonna("ordini_creati", tipo="numero"),
+        "aggiornati": Colonna("ordini_aggiornati", tipo="numero"),
+        "scartati": Colonna("ordini_scartati", tipo="numero"),
+    }
+
+
+def _colonne_problemi():  # type: ignore[no-untyped-def]
+    from .models import Livello
+
+    return {
+        "quando": Colonna("creato_il", tipo="dataora"),
+        "livello": Colonna("livello", scelte=Livello.choices),
+        "problema": Colonna("messaggio"),
+        "file": Colonna("file__nome"),
+    }
+
 
 MAX_FILE_CARICATI = 20
 
@@ -36,12 +65,10 @@ class CaricamentoForm(forms.Form):
 
 def _contesto_pagina(request: HttpRequest) -> dict:
     scelta = committenti.accessibili(request.user)
-    pagina_file = Paginator(
-        committenti.filtra(
-            FileImportato.objects.select_related("messaggio", "caricato_da", "committente"), request
-        ).defer("contenuto"),
-        30,
-    )
+    file = committenti.filtra(
+        FileImportato.objects.select_related("messaggio", "caricato_da", "committente"), request
+    ).defer("contenuto")
+    pagina_file = Paginator(colonne.applica(file, request, _colonne_file()), 30)
     return {
         "form": CaricamentoForm(),
         "risultati": [],
@@ -170,7 +197,9 @@ def problemi(request: HttpRequest) -> HttpResponse:
         request,
         "importazione/problemi.html",
         {
-            "pagina": Paginator(qs, 50).get_page(request.GET.get("pagina")),
+            "pagina": Paginator(colonne.applica(qs, request, _colonne_problemi()), 50).get_page(
+                request.GET.get("pagina")
+            ),
             "gestiti": request.GET.get("gestiti") == "1",
         },
     )

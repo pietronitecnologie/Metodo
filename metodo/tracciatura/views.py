@@ -9,6 +9,8 @@ from django.views.decorators.http import require_GET
 from metodo.committenti import servizi as committenti
 from metodo.committenti.models import Committente
 from metodo.consegne.models import DDT
+from metodo.core import colonne
+from metodo.core.colonne import Colonna
 from metodo.core.permessi import F, ha_permesso, richiede_permesso
 from metodo.ordini.models import Ordine
 from metodo.ordini.selezione import CampoOrdine
@@ -16,6 +18,18 @@ from metodo.ordini.servizi import OperazioneNonConsentita
 
 from . import servizi
 from .models import Campo, Categoria, Collegamento, Esito, Modello, Momento, TipoCampo, Tracciatura, Uso, Valore
+
+COLONNE = {
+    "quando": Colonna("momento", tipo="dataora"),
+    "modello": Colonna("modello__nome"),
+    "esito": Colonna("esito", scelte=Esito.choices),
+    "collegata": Colonna(
+        "riferimento",
+        testo=["ordine__numero", "ddt__numero", "componente", "articolo", "lotto"],
+        ordine=["riferimento"],
+    ),
+    "operatore": Colonna("operatore__username", testo=["operatore__first_name", "operatore__last_name"]),
+}
 
 
 class OrdineForm(forms.Form):
@@ -47,7 +61,7 @@ def elenco(request: HttpRequest) -> HttpResponse:
         "tracciatura/elenco.html",
         {
             **_permessi(request),
-            "pagina": Paginator(qs, 50).get_page(request.GET.get("pagina")),
+            "pagina": Paginator(colonne.applica(qs, request, COLONNE), 50).get_page(request.GET.get("pagina")),
             "f": filtri,
             "modelli": Modello.objects.all(),
             "categorie": Categoria.choices,

@@ -1,6 +1,6 @@
 <div class="small mb-1">{{ pagina.paginator.count }} email{% if da_inviare %} · <span class="text-danger">{{ da_inviare }} non ancora inviate in tutto</span>{% endif %}</div>
-<div class="table-responsive"><table class="table table-sm bg-white align-middle small">
-  <thead><tr><th>Creata</th><th>Stato</th><th>Inviata</th><th>Oggetto</th><th>Destinatari</th></tr></thead>
+<div class="table-responsive"><table class="table table-sm bg-white align-middle small" data-dm-url="{{ request.get_full_path }}">
+  <thead><tr><th data-dm-campo="creata">Creata</th><th data-dm-campo="stato">Stato</th><th data-dm-campo="inviata">Inviata</th><th data-dm-campo="oggetto">Oggetto</th><th data-dm-campo="destinatari">Destinatari</th></tr></thead>
   <tbody>{% for e in pagina %}<tr class="{% if e.stato == 'FAL' %}table-danger{% elif e.stato == 'ERR' or e.stato == 'CODA' %}table-warning{% endif %}">
     <td class="text-nowrap">{{ e.creata_il|date:"d/m/Y H:i:s" }}</td>
     <td class="text-nowrap">{% if e.stato == 'INV' %}<span class="badge text-bg-success">Inviata</span>{% elif e.stato == 'CODA' %}<span class="badge text-bg-secondary">In coda</span>{% elif e.stato == 'ERR' %}<span class="badge text-bg-warning">Errore, si riprova</span>{% else %}<span class="badge text-bg-danger">Fallita</span>{% endif %}{% if e.tentativi > 1 %} <span class="text-muted">({{ e.tentativi }} tentativi)</span>{% endif %}</td>

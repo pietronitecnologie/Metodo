@@ -33,8 +33,8 @@
     {% if vista == "storico" %}<div class="col-md-2"><select class="form-select form-select-sm" name="anno"><option value="">Tutti gli anni</option>{% for a in anni %}<option value="{{ a }}" {% if a == anno %}selected{% endif %}>{{ a }}</option>{% endfor %}</select></div>{% endif %}
     <div class="col-auto"><button class="btn btn-sm btn-outline-primary">Filtra</button></div>
   </form>
-  <div class="table-responsive"><table class="table table-sm bg-white align-middle">
-    <thead><tr><th>Componente</th><th>Descrizione</th><th class="text-end">Quantità</th><th>Data</th><th>Utente</th></tr></thead>
+  <div class="table-responsive"><table class="table table-sm bg-white align-middle" data-dm-url="{{ request.get_full_path }}">
+    <thead><tr><th data-dm-campo="codice">Componente</th><th data-dm-campo="descrizione">Descrizione</th><th data-dm-campo="qta" class="text-end">Quantità</th><th data-dm-campo="data">Data</th><th data-dm-campo="utente">Utente</th></tr></thead>
     <tbody>
     {% for c in pagina %}<tr><td class="fw-semibold">{{ c.componente.codice_completo }}</td><td>{{ c.componente.descrizione|truncatewords:10 }}</td>
       <td class="text-end"><span class="badge text-bg-primary">{{ c.qta|floatformat:"-3" }}</span></td><td>{{ c.data|date:"d/m/Y H:i" }}</td><td class="small">{{ c.utente|default:"" }}</td></tr>

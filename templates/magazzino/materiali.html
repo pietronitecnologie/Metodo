@@ -13,8 +13,8 @@
   <div class="mt-2"><button class="btn btn-sm btn-primary">Cerca</button>
     <button class="btn btn-sm btn-outline-success" name="esporta" value="1">Esporta Excel</button></div>
 </form>
-<div class="table-responsive"><table class="table table-sm bg-white align-middle">
-  <thead><tr><th>Codice</th><th>Descrizione</th><th class="text-end">Quantità</th><th>UM</th><th>Data ingresso</th><th>DDT</th><th>Fornitore</th><th>Stato</th></tr></thead>
+<div class="table-responsive"><table class="table table-sm bg-white align-middle" data-dm-url="{{ request.get_full_path }}">
+  <thead><tr><th data-dm-campo="codice">Codice</th><th data-dm-campo="descrizione">Descrizione</th><th data-dm-campo="qta" class="text-end">Quantità</th><th data-dm-campo="um">UM</th><th data-dm-campo="data">Data ingresso</th><th data-dm-campo="ddt">DDT</th><th data-dm-campo="fornitore">Fornitore</th><th>Stato</th></tr></thead>
   <tbody>{% for m in pagina %}<tr>
     <td class="fw-semibold">{{ m.componente.codice_completo }}</td><td>{{ m.descrizione }}</td><td class="text-end">{{ m.quantita|floatformat:"-3" }}</td><td>{{ m.unita_misura }}</td>
     <td>{{ m.data_ingresso|date:"d/m/Y" }}</td><td><a href="{{ m.ddt.get_absolute_url }}">{{ m.ddt.numero }}</a> del {{ m.ddt.data|date:"d/m/Y" }}</td><td>{{ m.ddt.fornitore }}</td>

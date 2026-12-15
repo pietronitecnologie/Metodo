@@ -143,7 +143,7 @@ class FiltriTicketForm(forms.Form):
                 filtro |= Q(pk=int(q.lstrip("#")))
             qs = qs.filter(filtro).distinct()
         if o := (d.get("ordine") or "").strip():
-            qs = qs.filter(ordine__codice__icontains=o)
+            qs = qs.filter(ordine__numero__icontains=o.split(".")[-1].split("-")[0] or o)
         if d.get("categoria"):
             qs = qs.filter(categoria=d["categoria"])
         if d.get("priorita"):

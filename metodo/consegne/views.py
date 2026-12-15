@@ -9,6 +9,8 @@ from django.views.decorators.http import require_GET, require_POST
 
 from metodo.committenti import servizi as committenti
 from metodo.committenti.models import Committente
+from metodo.core import colonne
+from metodo.core.colonne import Colonna
 from metodo.core.permessi import F, richiede_permesso
 from metodo.ordini.models import StatoOrdine
 from metodo.ordini.servizi import OperazioneNonConsentita
@@ -16,6 +18,25 @@ from metodo.ordini.servizi import OperazioneNonConsentita
 from . import bolle as bolle_servizi
 from . import servizi
 from .models import DDT, Consegna, ContatoreBolle, NumerazioneBolle, OrigineDDT, RigaConsegnata
+
+COLONNE_CONSEGNE = {
+    "numero": Colonna("id"),
+    "cliente": Colonna("committente__nome"),
+    "quando": Colonna("creata_il", tipo="dataora"),
+    "chi": Colonna("creata_da__username", testo=["creata_da__first_name", "creata_da__last_name"]),
+    "selezione": Colonna("selezione"),
+    "righe": Colonna("n_righe", tipo="numero"),
+    "file": Colonna("file_nome"),
+}
+COLONNE_DDT = {
+    "ddt": Colonna("numero", testo=["anno"], ordine=["anno", "numero"]),
+    "cliente": Colonna("committente__nome"),
+    "data": Colonna("data", tipo="data"),
+    "righe": Colonna("n_righe", tipo="numero"),
+    "chi": Colonna("creato_da__username", testo=["creato_da__first_name", "creato_da__last_name"]),
+    "file": Colonna("file_nome"),
+}
+
 
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
@@ -111,6 +132,7 @@ def storico(request: HttpRequest) -> HttpResponse:
         .annotate(n_righe=Subquery(righe)),
         request,
     )
+    qs = colonne.applica(qs.order_by("-creata_il", "-pk"), request, COLONNE_CONSEGNE)
     return render(request, "consegne/storico.html", {"pagina": Paginator(qs, 30).get_page(request.GET.get("pagina"))})
 
 
@@ -180,6 +202,7 @@ def ddt_storico(request: HttpRequest) -> HttpResponse:
         .annotate(n_righe=Count("righe"))
         .order_by("-anno", "-data", "-id")
     )
+    qs = colonne.applica(qs, request, COLONNE_DDT)
     return render(
         request, "consegne/ddt_storico.html", {"pagina": Paginator(qs, 30).get_page(request.GET.get("pagina"))}
     )

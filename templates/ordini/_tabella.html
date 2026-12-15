@@ -1,8 +1,8 @@
 {% if marcati_altrove %}<div class="alert alert-warning py-1 px-2 small mb-2">🔖 Segnati in altre pagine:
   {% for m in marcati_altrove %}<a href="?{% for k, v in request.GET.lists %}{% if k != 'pagina' %}{% for x in v %}{{ k }}={{ x|urlencode }}&{% endfor %}{% endif %}{% endfor %}pagina={{ m.pagina }}"><strong>{{ m.ordine.codice_breve }}</strong> (pag. {{ m.pagina }})</a>{% if not forloop.last %} · {% endif %}{% endfor %}</div>{% endif %}
 <div class="table-responsive">
-<table class="table table-hover align-middle">
-  <thead><tr><th class="dm-col-marca" title="Segna dove sei arrivato a controllare">🔖</th><th>Ordine</th>{% if committenti_utente %}<th>Cliente</th>{% endif %}<th>Stato</th><th>Scadenza</th><th>Consegna</th><th class="text-end">Righe</th><th class="text-end">Pezzi</th><th>Reparto</th><th>Note</th></tr></thead>
+<table class="table table-hover align-middle" data-dm-url="{{ request.get_full_path }}">
+  <thead><tr><th class="dm-col-marca" title="Segna dove sei arrivato a controllare">🔖</th><th data-dm-campo="ordine">Ordine</th>{% if committenti_utente %}<th data-dm-campo="cliente">Cliente</th>{% endif %}<th data-dm-campo="stato">Stato</th><th data-dm-campo="scadenza">Scadenza</th><th data-dm-campo="consegna">Consegna</th><th data-dm-campo="righe" class="text-end">Righe</th><th data-dm-campo="pezzi" class="text-end">Pezzi</th><th data-dm-campo="reparto">Reparto</th><th>Note</th></tr></thead>
   <tbody>
   {% for o in pagina %}
   <tr data-dm-menu="ordine" data-dm-id="{{ o.pk }}" data-dm-codice="{{ o.codice_breve }}"{% if o.pk in ordini_marcati %} class="dm-marcata"{% endif %}>

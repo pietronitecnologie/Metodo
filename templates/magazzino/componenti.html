@@ -20,8 +20,8 @@
   <div class="col-auto"><div class="form-check"><input class="form-check-input" type="checkbox" name="attivi" value="1" id="attivi" {% if request.GET.attivi == "1" %}checked{% endif %}><label class="form-check-label small" for="attivi">Solo attivi</label></div></div>
   <div class="col-auto"><button class="btn btn-sm btn-outline-primary">Cerca</button> <a class="btn btn-sm btn-outline-secondary" href="{% url 'magazzino:componenti' %}">Pulisci</a></div>
 </form>
-<div class="table-responsive"><table class="table table-sm bg-white align-middle">
-  <thead><tr><th>Codice</th><th>Descrizione</th><th>UM</th><th class="text-end">Prezzo medio</th><th>Fornitore</th><th>Creato il</th><th>Stato</th><th></th></tr></thead>
+<div class="table-responsive"><table class="table table-sm bg-white align-middle" data-dm-url="{{ request.get_full_path }}">
+  <thead><tr><th data-dm-campo="codice">Codice</th><th data-dm-campo="descrizione">Descrizione</th><th data-dm-campo="um">UM</th><th data-dm-campo="prezzo" class="text-end">Prezzo medio</th><th data-dm-campo="fornitore">Fornitore</th><th data-dm-campo="creato">Creato il</th><th>Stato</th><th></th></tr></thead>
   <tbody>
   {% for c in pagina %}<tr class="{% if not c.attivo %}text-muted{% endif %}">
     <td class="fw-semibold">{{ c.codice_completo }}</td><td>{{ c.descrizione|truncatewords:12 }}</td><td>{{ c.get_um_display }}</td>

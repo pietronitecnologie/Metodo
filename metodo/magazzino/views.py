@@ -17,6 +17,8 @@ from django.views.decorators.http import require_GET, require_POST
 
 from metodo.anagrafica.models import Articolo, UnitaMisura
 from metodo.committenti import servizi as committenti
+from metodo.core import colonne
+from metodo.core.colonne import Colonna
 from metodo.core.models import Reparto
 from metodo.core.permessi import F, richiede_permesso
 
@@ -31,6 +33,61 @@ from .models import (
     TipoEmailRichiesta,
 )
 from .servizi import OperazioneNonConsentita
+
+_CODICE = {"campo": "codice", "testo": ["variante"], "ordine": ["codice", "variante"]}
+COLONNE = {
+    "componenti": {
+        "codice": Colonna(**_CODICE),
+        "descrizione": Colonna("descrizione"),
+        "um": Colonna("um", scelte=UnitaMisura.choices),
+        "prezzo": Colonna("prezzo_medio", tipo="numero"),
+        "fornitore": Colonna("fornitore"),
+        "creato": Colonna("creato_il", tipo="data"),
+    },
+    "articoli": {
+        "codice": Colonna("codice"),
+        "descrizione": Colonna("descrizione"),
+        "reparto": Colonna("reparto__nome"),
+        "um": Colonna("um", scelte=UnitaMisura.choices),
+        "prezzo": Colonna("prezzo_riferimento", tipo="numero"),
+        "data_prezzo": Colonna("data_prezzo", tipo="data"),
+    },
+    "inventario": {
+        "codice": Colonna(
+            "componente__codice", testo=["componente__variante"], ordine=["componente__codice", "componente__variante"]
+        ),
+        "descrizione": Colonna("componente__descrizione"),
+        "qta": Colonna("qta", tipo="numero"),
+        "data": Colonna("data", tipo="dataora"),
+        "utente": Colonna("utente__username", testo=["utente__first_name", "utente__last_name"]),
+    },
+    "distinte": {
+        "codice": Colonna("articolo__codice", testo=["variante"], ordine=["articolo__codice", "variante"]),
+        "descrizione": Colonna("descrizione"),
+        "componenti": Colonna("n_componenti", tipo="numero"),
+        "creata": Colonna("creato_il", tipo="dataora", testo=["creata_da__username"]),
+        "modificata": Colonna("aggiornato_il", tipo="dataora", testo=["modificata_da__username"]),
+    },
+    "ddt": {
+        "ddt": Colonna("numero"),
+        "data": Colonna("data", tipo="data"),
+        "fornitore": Colonna("fornitore"),
+        "materiali": Colonna("n_materiali", tipo="numero"),
+        "registrato": Colonna("creato_il", tipo="dataora", testo=["creato_da__username"]),
+    },
+    "materiali": {
+        "codice": Colonna(
+            "componente__codice", testo=["componente__variante"], ordine=["componente__codice", "componente__variante"]
+        ),
+        "descrizione": Colonna("descrizione"),
+        "qta": Colonna("quantita", tipo="numero"),
+        "um": Colonna("unita_misura"),
+        "data": Colonna("data_ingresso", tipo="data"),
+        "ddt": Colonna("ddt__numero", ordine=["ddt__data", "ddt__numero"]),
+        "fornitore": Colonna("ddt__fornitore"),
+    },
+}
+
 
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 PER_PAGINA = 50
@@ -60,8 +117,10 @@ def _torna(request: HttpRequest, predefinito: str) -> HttpResponse:
     return redirect(_url_interno(request, request.POST.get("torna")) or predefinito)
 
 
-def _pagina(request: HttpRequest, qs: Any, per_pagina: int = PER_PAGINA) -> dict[str, Any]:
+def _pagina(request: HttpRequest, qs: Any, per_pagina: int = PER_PAGINA, tabella: str = "") -> dict[str, Any]:
     """Pagina corrente + querystring dei filtri da ripetere nei link di paginazione."""
+    if tabella:
+        qs = colonne.applica(qs, request, COLONNE[tabella])
     filtri = request.GET.copy()
     filtri.pop("pagina", None)
     return {"pagina": Paginator(qs, per_pagina).get_page(request.GET.get("pagina")), "filtri_qs": filtri.urlencode()}
@@ -121,7 +180,7 @@ def componenti(request: HttpRequest) -> HttpResponse:
     return render(
         request,
         "magazzino/componenti.html",
-        {"q": q, "unita": UnitaMisura.choices, "totale": qs.count(), **_pagina(request, qs)},
+        {"q": q, "unita": UnitaMisura.choices, "totale": qs.count(), **_pagina(request, qs, tabella="componenti")},
     )
 
 
@@ -219,7 +278,7 @@ def articoli(request: HttpRequest) -> HttpResponse:
             "reparti": Reparto.objects.order_by("nome"),
             "unita": UnitaMisura.choices,
             "totale": qs.count(),
-            **_pagina(request, qs),
+            **_pagina(request, qs, tabella="articoli"),
         },
     )
 
@@ -268,7 +327,13 @@ def inventario(request: HttpRequest) -> HttpResponse:
     return render(
         request,
         "magazzino/inventario.html",
-        {"vista": vista, "q": q, "anno": anno, "anni": servizi.anni_inventario(), **_pagina(request, qs)},
+        {
+            "vista": vista,
+            "q": q,
+            "anno": anno,
+            "anni": servizi.anni_inventario(),
+            **_pagina(request, qs, tabella="inventario"),
+        },
     )
 
 
@@ -455,7 +520,7 @@ def richiesta_urgenza(request: HttpRequest, pk: int) -> HttpResponse:
 def distinte(request: HttpRequest) -> HttpResponse:
     q = request.GET.get("q", "").strip()
     qs = servizi.distinte_attive(q)
-    return render(request, "magazzino/distinte.html", {"q": q, **_pagina(request, qs, 30)})
+    return render(request, "magazzino/distinte.html", {"q": q, **_pagina(request, qs, 30, tabella="distinte")})
 
 
 @require_POST
@@ -588,7 +653,7 @@ def ddt_lista(request: HttpRequest) -> HttpResponse:
     return render(
         request,
         "magazzino/ddt_lista.html",
-        {"q": q, "oggi": timezone.localdate(), **_pagina(request, qs.order_by("-data", "-id"), 30)},
+        {"q": q, "oggi": timezone.localdate(), **_pagina(request, qs.order_by("-data", "-id"), 30, tabella="ddt")},
     )
 
 
@@ -713,4 +778,4 @@ def materiali(request: HttpRequest) -> HttpResponse:
     ).filter(ddt__committente__in=committenti.ids(request))
     if g.get("esporta") == "1":
         return _download(*servizi.xlsx_materiali(qs))
-    return render(request, "magazzino/materiali.html", {"f": g, **_pagina(request, qs)})
+    return render(request, "magazzino/materiali.html", {"f": g, **_pagina(request, qs, tabella="materiali")})

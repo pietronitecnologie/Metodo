@@ -11,12 +11,33 @@ from metodo.anagrafica.models import UnitaMisura
 from metodo.anagrafica.servizi import descrizione_subquery, um_subquery
 from metodo.committenti import servizi as committenti
 from metodo.comunicazioni import servizi as note
+from metodo.core import colonne
+from metodo.core.colonne import Colonna
 from metodo.core.permessi import F, ha_permesso, richiede_permesso
 
 from . import selezione, servizi
 from .aiuti_visivi import colora_cambi_articolo
 from .forms import CambiaScadenzaForm, DividiRigaForm, FiltriOrdiniForm
-from .models import Ordine, RigaOrdine, StatoRiga
+from .models import Ordine, RigaOrdine, StatoOrdine, StatoRiga
+
+COLONNE_ORDINI = {
+    "ordine": Colonna.ordine_di(),
+    "cliente": Colonna("committente__nome"),
+    "stato": Colonna("stato", scelte=StatoOrdine.choices),
+    "scadenza": Colonna("data_scadenza", tipo="data"),
+    "consegna": Colonna("data_consegna", tipo="data"),
+    "righe": Colonna("n_righe", tipo="numero"),
+    "pezzi": Colonna("pezzi", tipo="numero"),
+    "reparto": Colonna("appendice"),
+}
+COLONNE_ARTICOLI = {
+    "articolo": Colonna("articolo", testo=["variante"], ordine=["articolo", "variante"]),
+    "descrizione": Colonna("descrizione"),
+    "ordine": Colonna.ordine_di("ordine__"),
+    "riga": Colonna("n_riga"),
+    "qta": Colonna("qta", tipo="numero"),
+    "scadenza": Colonna("data_scadenza", tipo="data"),
+}
 
 
 @require_GET
@@ -34,7 +55,7 @@ def lista(request: HttpRequest) -> HttpResponse:
         n_righe=Subquery(righe.annotate(n=Count("pk")).values("n")),
         pezzi=Subquery(righe.annotate(t=Sum("qta")).values("t")),
     ).order_by("data_scadenza", "serie", "numero")
-    qs = note.annota_non_lette(qs, request.user)
+    qs = colonne.applica(note.annota_non_lette(qs, request.user), request, COLONNE_ORDINI)
     pagina = Paginator(qs, 50).get_page(request.GET.get("pagina"))
     template = "ordini/_tabella.html" if request.htmx else "ordini/lista.html"
     filtri_attivi = form.is_valid() and form.ha_filtri()
@@ -119,7 +140,9 @@ def articoli(request: HttpRequest) -> HttpResponse:
         {
             "form": form,
             "filtri_attivi": filtri_attivi,
-            "pagina": Paginator(righe, 100).get_page(request.GET.get("pagina")),
+            "pagina": Paginator(colonne.applica(righe, request, COLONNE_ARTICOLI), 100).get_page(
+                request.GET.get("pagina")
+            ),
             "totale_pezzi": totali["pezzi"],
             "totale_metri": totali["metri"],
             "n_articoli": totali["articoli"],

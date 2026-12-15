@@ -11,10 +11,32 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_GET
 
+from metodo.core import colonne
+from metodo.core.colonne import Colonna
 from metodo.core.permessi import F, richiede_permesso
 
 from .lavori import DESCRIZIONI, nome
 from .models import Area, Attivita, Livello
+
+COLONNE_ATTIVITA = {
+    "quando": Colonna("momento", tipo="dataora"),
+    "area": Colonna("area", scelte=Area.choices),
+    "esito": Colonna("livello", scelte=Livello.choices),
+    "cosa": Colonna("titolo", testo=["dettaglio"]),
+}
+
+
+def _colonne_email():  # type: ignore[no-untyped-def]
+    from metodo.comunicazioni.models import StatoEmail
+
+    return {
+        "creata": Colonna("creata_il", tipo="dataora"),
+        "stato": Colonna("stato", scelte=StatoEmail.choices),
+        "inviata": Colonna("inviata_il", tipo="dataora"),
+        "oggetto": Colonna("oggetto", testo=["ultimo_errore"]),
+        "destinatari": Colonna("destinatari", testo=["cc"]),
+    }
+
 
 GIORNI_SETTIMANA = {"*": "ogni giorno", "1-5": "lun-ven", "0,6": "sab-dom", "1-6": "lun-sab"}
 
@@ -96,7 +118,7 @@ def pagina(request: HttpRequest) -> HttpResponse:
     if cerca := g.get("cerca", "").strip():
         qs = qs.filter(Q(titolo__icontains=cerca) | Q(dettaglio__icontains=cerca))
     contesto = {
-        "pagina": Paginator(qs, 100).get_page(g.get("pagina")),
+        "pagina": Paginator(colonne.applica(qs, request, COLONNE_ATTIVITA), 100).get_page(g.get("pagina")),
         "aree": Area.choices,
         "giorni": giorni,
         "filtri": g,
@@ -143,7 +165,8 @@ def _pagina_email(request: HttpRequest, giorni: int) -> HttpResponse:
             | Q(ultimo_errore__icontains=cerca)
             | Q(riferimento__icontains=cerca)
         )
-    pagina = Paginator(qs.order_by("-creata_il", "-pk"), 100).get_page(g.get("pagina"))
+    qs = colonne.applica(qs.order_by("-creata_il", "-pk"), request, _colonne_email())
+    pagina = Paginator(qs, 100).get_page(g.get("pagina"))
     # Le email delle note portano all'ordine della nota.
     note = [int(e.riferimento[5:]) for e in pagina if e.riferimento.startswith("nota:") and e.riferimento[5:].isdigit()]
     ordini = dict(Nota.objects.filter(pk__in=note).values_list("pk", "ordine_id"))

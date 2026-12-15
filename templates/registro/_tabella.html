@@ -1,6 +1,6 @@
 <div class="small mb-1">{{ pagina.paginator.count }} eventi</div>
-<div class="table-responsive"><table class="table table-sm bg-white align-middle small">
-  <thead><tr><th>Quando</th><th>Area</th><th>Esito</th><th>Cosa</th></tr></thead>
+<div class="table-responsive"><table class="table table-sm bg-white align-middle small" data-dm-url="{{ request.get_full_path }}">
+  <thead><tr><th data-dm-campo="quando">Quando</th><th data-dm-campo="area">Area</th><th data-dm-campo="esito">Esito</th><th data-dm-campo="cosa">Cosa</th></tr></thead>
   <tbody>{% for a in pagina %}<tr class="{% if a.livello == 'ERR' %}table-danger{% elif a.livello == 'AVV' %}table-warning{% endif %}">
     <td class="text-nowrap">{{ a.momento|date:"d/m/Y H:i:s" }}</td>
     <td class="text-nowrap">{{ a.get_area_display }}</td>

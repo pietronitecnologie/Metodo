@@ -21,8 +21,8 @@
   <div class="col-md-auto d-flex gap-2"><button class="btn btn-sm btn-primary">Filtra</button><a class="btn btn-sm btn-outline-secondary" href="?">Azzera</a>
     <a class="btn btn-sm btn-outline-primary" href="?{{ query }}&formato=xlsx" title="Scegli un modello per avere una colonna per ogni campo">Excel</a></div>
 </form>
-<div class="table-responsive"><table class="table table-sm bg-white align-middle small">
-  <thead><tr><th>Quando</th><th>Modello</th><th>Esito</th><th>Collegata a</th><th>Operatore</th></tr></thead>
+<div class="table-responsive"><table class="table table-sm bg-white align-middle small" data-dm-url="{{ request.get_full_path }}">
+  <thead><tr><th data-dm-campo="quando">Quando</th><th data-dm-campo="modello">Modello</th><th data-dm-campo="esito">Esito</th><th data-dm-campo="collegata">Collegata a</th><th data-dm-campo="operatore">Operatore</th></tr></thead>
   <tbody>{% for t in pagina %}<tr class="{% if t.annullata %}text-muted{% endif %}">
     <td class="text-nowrap"><a href="{{ t.get_absolute_url }}">{{ t.momento|date:"d/m/Y H:i" }}</a></td><td>{{ t.modello }}</td><td>{% include "tracciatura/_esito.html" %}</td>
     <td>{% if t.ordine %}Ordine {{ t.ordine.codice_breve }} {% endif %}{% if t.ddt %}DDT {{ t.ddt.numero }}/{{ t.ddt.anno }} {% endif %}{% if t.componente %}Art. {{ t.componente }} {% endif %}{% if t.articolo %}Finito {{ t.articolo }} {% endif %}{% if t.lotto %}Lotto {{ t.lotto }} {% endif %}{% if t.riferimento %}Rif. {{ t.riferimento }}{% endif %}</td>

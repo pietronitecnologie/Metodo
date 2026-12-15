@@ -2,7 +2,7 @@
 {% block titolo %}Consegne effettuate{% endblock %}
 {% block contenuto %}
 <h1 class="h4">Consegne effettuate</h1>
-<table class="table table-sm bg-white align-middle"><thead><tr><th>N.</th>{% if committenti_utente %}<th>Cliente</th>{% endif %}<th>Quando</th><th>Chi</th><th>Selezione</th><th class="text-end">Righe</th><th>File</th></tr></thead><tbody>
+<table class="table table-sm bg-white align-middle" data-dm-url="{{ request.get_full_path }}"><thead><tr><th data-dm-campo="numero">N.</th>{% if committenti_utente %}<th data-dm-campo="cliente">Cliente</th>{% endif %}<th data-dm-campo="quando">Quando</th><th data-dm-campo="chi">Chi</th><th data-dm-campo="selezione">Selezione</th><th data-dm-campo="righe" class="text-end">Righe</th><th data-dm-campo="file">File</th></tr></thead><tbody>
 {% for c in pagina %}<tr><td><a href="{{ c.get_absolute_url }}">{{ c.pk }}</a></td>{% if committenti_utente %}<td>{% include "committenti/_badge.html" with c=c.committente %}</td>{% endif %}<td>{{ c.creata_il|date:"d/m/Y H:i" }}</td><td>{{ c.creata_da|default:"" }}</td><td>{{ c.selezione }}</td><td class="text-end">{{ c.n_righe }}</td>
   <td><a href="{% url 'consegne:file' c.pk %}">{{ c.file_nome }}</a></td></tr>
 {% empty %}<tr><td colspan="6" class="text-muted text-center">Nessuna consegna.</td></tr>{% endfor %}

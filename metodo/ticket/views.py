@@ -13,12 +13,30 @@ from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from metodo.committenti import servizi as committenti
+from metodo.core import colonne
+from metodo.core.colonne import Colonna
 from metodo.core.permessi import F, ha_permesso, richiede_permesso
 from metodo.ordini.models import Ordine
 
 from . import servizi
 from .forms import CommentoForm, FiltriTicketForm, NuovoTicketForm
-from .models import Priorita, Stato, Ticket
+from .models import Categoria, Priorita, Stato, Ticket
+
+_UTENTE = ("first_name", "last_name")
+COLONNE = {
+    "numero": Colonna("id"),
+    "titolo": Colonna("titolo"),
+    "ordine": Colonna.ordine_di("ordine__"),
+    "categoria": Colonna("categoria", scelte=Categoria.choices),
+    "priorita": Colonna("priorita", scelte=Priorita.choices),
+    "stato": Colonna("stato", scelte=Stato.choices),
+    "aperto": Colonna("aperto_il", tipo="dataora", testo=[f"aperto_da__{c}" for c in ("username", *_UTENTE)]),
+    "assegnato": Colonna(
+        "assegnato_a__username",
+        testo=[f"assegnato_a__{c}" for c in _UTENTE],
+        ordine=["assegnato_a__first_name", "assegnato_a__last_name", "assegnato_a__username"],
+    ),
+}
 
 
 def _base():  # type: ignore[no-untyped-def]
@@ -84,7 +102,8 @@ def lista(request: HttpRequest) -> HttpResponse:
     qs, solo_ritardo = form.filtra(_visibili(request), request.user)
     # Non chiusi: prima i più urgenti e i più vecchi; con gli altri filtri, i più recenti.
     aperti = (request.GET.get("stato") or "aperti") in ("aperti", "ritardo") or not request.GET
-    elenco = servizi.con_ore(qs.order_by("-priorita", "aperto_il") if aperti else qs.order_by("-aperto_il"))
+    qs = qs.order_by("-priorita", "aperto_il") if aperti else qs.order_by("-aperto_il")
+    elenco = servizi.con_ore(colonne.applica(qs, request, COLONNE))
     if solo_ritardo:
         elenco = [t for t in elenco if t.ore.in_ritardo]
     if request.GET.get("formato") == "xlsx":

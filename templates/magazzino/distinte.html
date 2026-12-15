@@ -16,8 +16,8 @@
 </form>{% endif %}
 <form method="get" class="row g-2 mb-2"><div class="col-md-5"><input type="search" class="form-control form-control-sm" name="q" value="{{ q }}" placeholder="Cerca articolo, variante, descrizione o codice componente"></div>
   <div class="col-auto"><button class="btn btn-sm btn-outline-primary">Cerca</button></div></form>
-<div class="table-responsive"><table class="table table-sm bg-white align-middle">
-  <thead><tr><th>Articolo</th><th>Descrizione</th><th class="text-end">Componenti</th><th>Creata</th><th>Modificata</th></tr></thead>
+<div class="table-responsive"><table class="table table-sm bg-white align-middle" data-dm-url="{{ request.get_full_path }}">
+  <thead><tr><th data-dm-campo="codice">Articolo</th><th data-dm-campo="descrizione">Descrizione</th><th data-dm-campo="componenti" class="text-end">Componenti</th><th data-dm-campo="creata">Creata</th><th data-dm-campo="modificata">Modificata</th></tr></thead>
   <tbody>{% for d in pagina %}<tr>
     <td><a class="fw-semibold" href="{{ d.get_absolute_url }}">{{ d.codice_completo }}</a></td><td>{{ d.descrizione|truncatewords:15 }}</td>
     <td class="text-end"><span class="badge text-bg-secondary">{{ d.n_componenti }}</span></td>

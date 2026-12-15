@@ -4,8 +4,8 @@
   <span class="me-auto">{{ pagina.paginator.count }} righe · {{ totale_pezzi|floatformat:"-3" }} pezzi{% if totale_metri %} · {{ totale_metri|floatformat:"-3" }} metri{% endif %}{% if n_articoli %} · {{ n_articoli }} articoli{% endif %}</span>
   <a class="btn btn-sm btn-outline-secondary" href="?{{ request.GET.urlencode }}&formato=xlsx">Excel</a>
 </div>
-<div class="table-responsive"><table class="table table-sm table-hover bg-white align-middle">
-  <thead><tr><th>Articolo</th><th>Descrizione</th><th>Ordine</th><th class="text-end">Riga</th><th class="text-end">Qtà</th><th class="text-end">Metri</th><th>Scadenza</th><th>Stato</th></tr></thead>
+<div class="table-responsive"><table class="table table-sm table-hover bg-white align-middle" data-dm-url="{{ request.get_full_path }}">
+  <thead><tr><th data-dm-campo="articolo">Articolo</th><th data-dm-campo="descrizione">Descrizione</th><th data-dm-campo="ordine">Ordine</th><th data-dm-campo="riga" class="text-end">Riga</th><th data-dm-campo="qta" class="text-end">Qtà</th><th class="text-end">Metri</th><th data-dm-campo="scadenza">Scadenza</th><th>Stato</th></tr></thead>
   <tbody>{% for r in pagina %}<tr>
     <td class="fw-semibold text-nowrap">{{ r.articolo }}{% if r.variante %} <span class="text-muted">{{ r.variante }}</span>{% endif %}</td>
     <td class="small">{{ r.descrizione|default:"" }}</td>

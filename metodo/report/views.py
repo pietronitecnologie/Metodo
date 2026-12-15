@@ -10,12 +10,30 @@ from django.views.decorators.http import require_GET, require_POST
 
 from metodo.committenti import servizi as committenti
 from metodo.configurazione import servizi as config
+from metodo.core import colonne
+from metodo.core.colonne import Colonna
 from metodo.core.esporta import Ore
 from metodo.core.permessi import F, ha_permesso, richiede_permesso
 from metodo.ordini.servizi import OperazioneNonConsentita
 from metodo.pianificazione import calendario
 
 from . import servizi
+
+COLONNE_PREZZI = {
+    "ordine": Colonna.ordine_di("ordine__"),
+    "riga": Colonna("n_riga"),
+    "articolo": Colonna("articolo"),
+    "variante": Colonna("variante"),
+    "qta": Colonna("qta", tipo="numero"),
+    "prezzo": Colonna("prezzo_unitario", tipo="numero"),
+    "anagrafica": Colonna("prezzo_rif", tipo="numero"),
+    "diff": Colonna("differenza", tipo="numero"),
+    "diff_totale": Colonna("differenza_totale", tipo="numero"),
+    "ddt": Colonna("ddt_numero"),
+    "consegna": Colonna("data_consegna", tipo="data"),
+    "scadenza": Colonna("data_scadenza", tipo="data"),
+}
+
 
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
@@ -241,8 +259,8 @@ def prezzi(request: HttpRequest) -> HttpResponse:
         "report/prezzi.html",
         {
             "filtri": filtri,
-            "pagina": Paginator(qs, 100).get_page(request.GET.get("pagina")),
-            "totale": servizi.totale_differenze(qs),
+            "pagina": Paginator(colonne.applica(qs, request, COLONNE_PREZZI), 100).get_page(request.GET.get("pagina")),
+            "totale": servizi.totale_differenze(colonne.applica(qs, request, COLONNE_PREZZI)),
             **_ambito(request),
         },
     )

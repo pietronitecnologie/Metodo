@@ -20,8 +20,8 @@
 <div class="col-lg-9">
   <form method="get" class="row g-2 mb-2"><div class="col-md-5"><input type="search" class="form-control form-control-sm" name="q" value="{{ q }}" placeholder="Numero o fornitore"></div>
     <div class="col-auto"><button class="btn btn-sm btn-outline-primary">Cerca</button></div></form>
-  <div class="table-responsive"><table class="table table-sm bg-white align-middle">
-    <thead><tr><th>DDT</th><th>Data</th><th>Fornitore</th><th class="text-end">Materiali</th><th>Origine</th><th>Registrato</th></tr></thead>
+  <div class="table-responsive"><table class="table table-sm bg-white align-middle" data-dm-url="{{ request.get_full_path }}">
+    <thead><tr><th data-dm-campo="ddt">DDT</th><th data-dm-campo="data">Data</th><th data-dm-campo="fornitore">Fornitore</th><th data-dm-campo="materiali" class="text-end">Materiali</th><th>Origine</th><th data-dm-campo="registrato">Registrato</th></tr></thead>
     <tbody>{% for d in pagina %}<tr>
       <td><a class="fw-semibold" href="{{ d.get_absolute_url }}">{{ d.numero }}</a></td><td>{{ d.data|date:"d/m/Y" }}</td><td>{{ d.fornitore }}</td>
       <td class="text-end">{{ d.n_materiali }}{% if d.da_verificare %} <span class="badge text-bg-warning">{{ d.da_verificare }} da verificare</span>{% endif %}</td>

@@ -44,7 +44,9 @@
   }
   // ---- Tutte le tabelle: ordinamento con un clic sull'intestazione e filtri per colonna (lente).
   // Si escludono le griglie con celle unite nell'intestazione; data-dm-ordina="no" per escluderne una.
-  // Vale per le righe mostrate nella pagina (negli elenchi lunghi: quelle della pagina corrente).
+  // Nelle tabelle con più pagine (data-dm-url sul <table>, data-dm-campo sulle colonne) ordinamento e filtri li fa
+  // il server sull'intero elenco; nelle altre si fanno qui sulle righe mostrate. Nei filtri «*» è il jolly:
+  // «*/11/*» = le date di novembre, «AB*» = che iniziano per AB; senza «*» basta che il testo sia contenuto.
   var RE_DATA = /^(\d{1,2})\/(\d{1,2})\/(\d{2,4})(?:\s+(\d{1,2}):(\d{2}))?/;
   var RE_NUMERO = /^[-+]?[\d.]*\d(,\d+)?$/;
 
@@ -79,15 +81,22 @@
     });
     return righe;
   }
+  function criterio(testo) {
+    testo = testo.trim().toLocaleLowerCase("it");
+    if (!testo || testo === "*") return null;
+    if (testo.indexOf("*") === -1) return function (v) { return v.indexOf(testo) !== -1; };
+    var re = new RegExp("^" + testo.split("*").map(function (p) { return p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }).join("[\\s\\S]*") + "$");
+    return function (v) { return re.test(v); };
+  }
   function filtra(tabella) {
     var filtri = Array.prototype.map.call(tabella.tHead.rows[0].cells, function (th) {
       var i = th.querySelector(".dm-filtro-colonna");
-      return i ? i.value.trim().toLocaleLowerCase("it") : "";
+      return i ? criterio(i.value) : null;
     });
     var visibili = 0, totali = 0;
     righeDati(tabella).forEach(function (r) {
       totali++;
-      var ok = filtri.every(function (f, i) { return !f || testoCella(r.cells[i]).toLocaleLowerCase("it").indexOf(f) !== -1; });
+      var ok = filtri.every(function (f, i) { return !f || f(testoCella(r.cells[i]).toLocaleLowerCase("it")); });
       r.hidden = !ok;
       if (ok) visibili++;
     });
@@ -115,6 +124,39 @@
         .forEach(function (x) { corpo.appendChild(x.r); });
     });
   }
+  // Tabelle ordinate e filtrate dal server: si ricarica l'elenco con i parametri ordina / f_<campo>.
+  function vaiServer(tabella, cambia) {
+    var url = new URL(tabella.dataset.dmUrl, window.location.href);
+    url.searchParams.delete("pagina");
+    url.searchParams.delete("formato");
+    cambia(url.searchParams);
+    window.location.href = url.pathname + "?" + url.searchParams.toString();
+  }
+  function preparaColonnaServer(t, th, lente, campo) {
+    var nome = th.dataset.dmCampo;
+    var parametri = new URL(t.dataset.dmUrl, window.location.href).searchParams;
+    var ordine = parametri.get("ordina") || "";
+    if (ordine === nome) th.setAttribute("aria-sort", "ascending");
+    if (ordine === "-" + nome) th.setAttribute("aria-sort", "descending");
+    campo.value = parametri.get("f_" + nome) || "";
+    if (campo.value) { t.classList.add("dm-filtri-aperti", "dm-filtrata"); }
+    th.title = "Clic per ordinare tutto l'elenco";
+    campo.placeholder = "Filtra… (* jolly) ⏎";
+    th.addEventListener("click", function (e) {
+      if (e.target.closest(".dm-filtro-colonna")) return;
+      if (e.target.closest(".dm-lente")) { t.classList.add("dm-filtri-aperti"); campo.focus(); return; }
+      vaiServer(t, function (p) { p.set("ordina", ordine === nome ? "-" + nome : nome); });
+    });
+    var applica = function () {
+      if (campo.value.trim() === (parametri.get("f_" + nome) || "")) return;
+      vaiServer(t, function (p) { if (campo.value.trim()) p.set("f_" + nome, campo.value.trim()); else p.delete("f_" + nome); });
+    };
+    campo.addEventListener("keydown", function (e) {
+      if (e.key === "Enter") { e.preventDefault(); applica(); }
+      if (e.key === "Escape") { campo.value = ""; applica(); }
+    });
+    campo.addEventListener("change", applica);
+  }
   function preparaTabelle(radice) {
     (radice || document).querySelectorAll(".dm-contenuto table").forEach(function (t) {
       if (t.dataset.dmOrdinabile || t.dataset.dmOrdina === "no" || !t.tHead || t.tHead.rows.length !== 1 || !t.tBodies.length) return;
@@ -122,8 +164,10 @@
       if (titoli.some(function (c) { return c.colSpan > 1 || c.rowSpan > 1; })) return;
       t.dataset.dmOrdinabile = "1";
       t.classList.add("dm-ordinabile");
+      var server = !!t.dataset.dmUrl;
       titoli.forEach(function (th, i) {
         if (!th.textContent.trim() || th.querySelector("input, select, button, a")) return; // colonne di azioni
+        if (server && !th.dataset.dmCampo) return; // con più pagine si ordina solo dal server
         th.classList.add("dm-th-ordina");
         th.title = "Clic per ordinare";
         var lente = document.createElement("button");
@@ -138,6 +182,8 @@
         campo.placeholder = "Filtra…";
         campo.setAttribute("aria-label", "Filtra " + th.textContent.trim());
         th.append(lente, campo);
+        if (server) { preparaColonnaServer(t, th, lente, campo); return; }
+        campo.placeholder = "Filtra… (* jolly)";
         th.addEventListener("click", function (e) {
           if (e.target.closest(".dm-filtro-colonna")) return;
           if (e.target.closest(".dm-lente")) {
