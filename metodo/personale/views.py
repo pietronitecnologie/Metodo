@@ -791,48 +791,72 @@ CHIAVE_IMPORT = "personale_import_ferie"
 MASSIMO_IMPORT = 2 * 1024 * 1024
 
 
-def _richieste_periodo(dal: dt.date, al: dt.date, stati: list[str], dipendente_id: str = "", reparto_id: str = ""):
-    qs = (
-        Richiesta.objects.filter(stato__in=stati, dal__lte=al)
+def _richieste_periodo(dal: dt.date, al: dt.date, stati: list[str], dipendenti: Any):
+    return (
+        Richiesta.objects.filter(stato__in=stati, dal__lte=al, dipendente__in=dipendenti)
         .filter(Q(al__gte=dal) | Q(al=None, dal__gte=dal))
         .select_related("dipendente__lavoratore", "causale")
         .order_by("dal", "dipendente__lavoratore__cognome", "pk")
     )
-    if dipendente_id.isdigit():
-        qs = qs.filter(dipendente_id=int(dipendente_id))
-    if reparto_id.isdigit():
-        qs = qs.filter(dipendente__lavoratore__reparto_id=int(reparto_id))
-    return qs
 
 
 def _filtri_ferie(request: HttpRequest) -> dict[str, Any]:
+    """Filtri del calendario ferie, a cascata: committente → reparto → dipendente.
+
+    Restituisce anche le scelte dei menu già ristrette (reparti e dipendenti del committente scelto) e i
+    dipendenti da mostrare; un reparto o un dipendente che non appartiene al livello sopra viene ignorato."""
+    from metodo.committenti.servizi import accessibili
+    from metodo.core.models import Reparto
+
     stato = request.GET.get("stato", "")
     stati = {"attesa": [StatoRichiesta.IN_ATTESA], "approvate": [StatoRichiesta.APPROVATA]}.get(
         stato, [StatoRichiesta.IN_ATTESA, StatoRichiesta.APPROVATA]
     )
+    committenti = list(accessibili(request.user))
+    ids_committenti = {c.pk for c in committenti}
+    committente = request.GET.get("committente", "")
+    if not (committente.isdigit() and int(committente) in ids_committenti):
+        committente = ""
+    base = Dipendente.objects.filter(attivo=True).select_related("lavoratore", "lavoratore__committente")
+    if len(committenti) > 1 or committente:
+        # Dipendenti dei committenti visibili all'utente (e quelli senza committente).
+        base = base.filter(Q(lavoratore__committente__in=ids_committenti) | Q(lavoratore__committente=None))
+    if committente:
+        base = base.filter(lavoratore__committente_id=int(committente))
+    reparti = Reparto.objects.filter(pk__in=base.values("lavoratore__reparto")).order_by("nome")
+    reparto = request.GET.get("reparto", "")
+    if not (reparto.isdigit() and reparti.filter(pk=int(reparto)).exists()):
+        reparto = ""
+    if reparto:
+        base = base.filter(lavoratore__reparto_id=int(reparto))
+    ordinati = base.order_by("lavoratore__cognome", "lavoratore__nome", "pk")
+    dipendente = request.GET.get("dipendente", "")
+    if not (dipendente.isdigit() and ordinati.filter(pk=int(dipendente)).exists()):
+        dipendente = ""
+    mostrati = ordinati.filter(pk=int(dipendente)) if dipendente else ordinati
     return {
         "stato": stato,
         "stati": stati,
-        "dipendente": request.GET.get("dipendente", ""),
-        "reparto": request.GET.get("reparto", ""),
+        "committente": committente,
+        "reparto": reparto,
+        "dipendente": dipendente,
         "solo_con": request.GET.get("solo_con") == "1",
+        "committenti": committenti if len(committenti) > 1 else [],
+        "reparti": reparti,
+        "scelta_dipendenti": ordinati,
+        "dipendenti": mostrati,
     }
 
 
 @richiede_permesso(F.PERSONALE_RICHIESTE)
 def calendario_ferie(request: HttpRequest) -> HttpResponse:
     """Tabellone del mese: una riga per dipendente, una colonna per giorno; richieste in attesa e approvate."""
-    from metodo.core.models import Reparto
 
     mese = _mese(request)
     fine = (mese + dt.timedelta(days=32)).replace(day=1) - dt.timedelta(days=1)
     f = _filtri_ferie(request)
-    elenco = list(_richieste_periodo(mese, fine, f["stati"], f["dipendente"], f["reparto"]))
-    dipendenti = Dipendente.objects.filter(attivo=True).select_related("lavoratore")
-    if f["dipendente"].isdigit():
-        dipendenti = dipendenti.filter(pk=int(f["dipendente"]))
-    if f["reparto"].isdigit():
-        dipendenti = dipendenti.filter(lavoratore__reparto_id=int(f["reparto"]))
+    elenco = list(_richieste_periodo(mese, fine, f["stati"], f["dipendenti"]))
+    dipendenti = f["dipendenti"]
     con_richieste = {r.dipendente_id for r in elenco}
     if f["solo_con"]:
         dipendenti = dipendenti.filter(pk__in=con_richieste)
@@ -875,10 +899,6 @@ def calendario_ferie(request: HttpRequest) -> HttpResponse:
             "corrente": f"{oggi:%Y-%m}",
             "f": f,
             "legenda": [(v, TipoRichiesta(k).label) for k, v in SIGLA_RICHIESTA.items()],
-            "tutti_dipendenti": Dipendente.objects.filter(attivo=True)
-            .select_related("lavoratore")
-            .order_by("lavoratore__cognome", "lavoratore__nome", "pk"),
-            "reparti": Reparto.objects.filter(pk__in=Lavoratore.objects.values("reparto")).order_by("nome"),
         },
     )
 
@@ -914,13 +934,8 @@ def ferie_excel(request: HttpRequest) -> HttpResponse:
         dal = _data(request.GET.get("dal")) or _mese(request)
         al = _data(request.GET.get("al")) or ((dal + dt.timedelta(days=32)).replace(day=1) - dt.timedelta(days=1))
         al = min(max(al, dal), dal + dt.timedelta(days=400))
-        elenco = list(_richieste_periodo(dal, al, f["stati"], f["dipendente"], f["reparto"]))
-        dipendenti = Dipendente.objects.filter(attivo=True).select_related("lavoratore")
-        if f["dipendente"].isdigit():
-            dipendenti = dipendenti.filter(pk=int(f["dipendente"]))
-        if f["reparto"].isdigit():
-            dipendenti = dipendenti.filter(lavoratore__reparto_id=int(f["reparto"]))
-        dipendenti = list(dipendenti.order_by("lavoratore__cognome", "lavoratore__nome", "pk"))
+        elenco = list(_richieste_periodo(dal, al, f["stati"], f["dipendenti"]))
+        dipendenti = list(f["dipendenti"])
         contenuto, nome = esporta(elenco, dal, al, dipendenti), f"ferie-permessi-{dal:%Y%m%d}-{al:%Y%m%d}.xlsx"
     r = HttpResponse(contenuto, content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     r["Content-Disposition"] = f'attachment; filename="{nome}"'

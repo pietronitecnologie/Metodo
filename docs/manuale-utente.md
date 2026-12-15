@@ -954,7 +954,9 @@ una riga per dipendente e una colonna per giorno.
   anticipata, **E** entrata posticipata, **T** mancata timbratura. In giallo con **?** quelle in attesa, colorate
   quelle approvate; un clic apre la richiesta.
 - In fondo, la riga **Assenti** conta i dipendenti assenti (approvati) per ogni giorno.
-- Filtri: stato (in attesa e/o approvate), reparto, dipendente, *solo chi ha richieste*.
+- Filtri: stato (in attesa e/o approvate), committente, reparto, dipendente, *solo chi ha richieste*. Sono a
+  cascata: scelto il committente, i menu mostrano solo i suoi reparti e i suoi dipendenti (e il reparto restringe i
+  dipendenti). Anche l'esportazione in Excel segue i filtri.
 - Sotto il tabellone, **Da approvare in questo mese**: si approva o si respinge (con nota) senza uscire.
 - **Esporta Excel**: il foglio *Richieste* (una riga per richiesta) e il foglio *Tabellone*.
 - **Importa da Excel**: si carica un file con le colonne del foglio *Richieste* (c'è anche il **modello**

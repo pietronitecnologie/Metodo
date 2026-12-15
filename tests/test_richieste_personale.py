@@ -250,3 +250,41 @@ def test_calendario_ferie_approvazione_ed_excel(client, portale, mario, ufficio)
     client.force_login(User.objects.create_superuser("root"))
     assert client.get(reverse("personale:calendario_ferie")).status_code == 403
     assert client.get(reverse("personale:ferie_excel")).status_code == 403
+
+
+def test_calendario_ferie_filtri_a_cascata(client, ufficio):
+    from metodo.committenti.models import Committente
+    from metodo.core.models import Reparto
+
+    a = Committente.objects.create(codice="AAA", nome="Alfa")
+    b = Committente.objects.create(codice="BBB", nome="Beta")
+    saldatura = Reparto.objects.create(codice="SAL", nome="Saldatura")
+    verniciatura = Reparto.objects.create(codice="VER", nome="Verniciatura")
+    rossi = servizi.crea_dipendente(
+        Lavoratore.objects.create(nome="Mario", cognome="Rossi", matricola="1", committente=a, reparto=saldatura)
+    )
+    servizi.crea_dipendente(
+        Lavoratore.objects.create(nome="Anna", cognome="Bianchi", matricola="2", committente=b, reparto=verniciatura)
+    )
+    giorno = timezone.localdate()
+    Richiesta.objects.create(dipendente=rossi, tipo="FER", dal=giorno)
+    client.force_login(ufficio)
+    url = reverse("personale:calendario_ferie")
+    html = client.get(url).content.decode()
+    assert "Alfa" in html and "Beta" in html and "Saldatura" in html and "Verniciatura" in html
+    # Committente Beta: solo i suoi reparti e dipendenti
+    html = client.get(url + f"?committente={b.pk}").content.decode()
+    assert "Verniciatura" in html and "Saldatura" not in html and "Bianchi Anna" in html and "Rossi" not in html
+    # Reparto di un altro committente: ignorato
+    html = client.get(url + f"?committente={b.pk}&reparto={saldatura.pk}").content.decode()
+    assert "Bianchi Anna" in html and "Rossi" not in html
+    # Committente Alfa + reparto: la richiesta di Rossi c'è, e l'export rispetta i filtri
+    html = client.get(url + f"?committente={a.pk}&reparto={saldatura.pk}").content.decode()
+    assert "Rossi Mario" in html and "Bianchi" not in html
+    import io
+
+    from openpyxl import load_workbook
+
+    r = client.get(reverse("personale:ferie_excel") + f"?committente={b.pk}")
+    righe = list(load_workbook(io.BytesIO(r.content))["Richieste"].iter_rows(values_only=True))
+    assert len(righe) == 1  # solo l'intestazione: la richiesta è di un dipendente di Alfa
