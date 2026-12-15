@@ -5,5 +5,5 @@
 {% else %}<span class="badge text-bg-success">OK {{ cella.percentuale }}%</span>{% endif %}
 {% else %}
 <span class="badge {% if cella.percentuale is None %}text-bg-light border{% elif cella.percentuale > 100 %}text-bg-danger{% elif cella.percentuale > piano.soglia_attenzione %}text-bg-warning{% else %}text-bg-success{% endif %}"
-  title="{{ cella.n_ordini }} ordini{% if cella.capacita %} | {{ cella.percentuale }}% di {{ cella.capacita|ore }}{% endif %}">{{ cella.ore|ore }}</span>
+  title="{{ cella.n_ordini }} ordini{% if cella.capacita %} | {{ cella.percentuale }}% di {{ cella.capacita|ore }}{% endif %}{% if cella.ore_bloccate %} | di cui bloccate {{ cella.ore_bloccate|ore }} ({{ cella.ordini_bloccati|length }} commesse){% endif %}">{{ cella.ore|ore }}</span>{% if cella.ore_bloccate %}<div class="small text-danger" title="Ore ferme: commesse bloccate">bl. {{ cella.ore_bloccate|ore }}</div>{% endif %}
 {% endif %}{% endwith %}

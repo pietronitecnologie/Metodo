@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 from decimal import Decimal
+from typing import Any
 
 from openpyxl import Workbook
 from openpyxl.comments import Comment
@@ -31,13 +32,20 @@ def _n(v: Decimal | None) -> float | None:
     return None if v is None else float(v)
 
 
-def genera(piano: Piano, bloccate: list[dict[str, object]]) -> bytes:
+def _ore_xlsx(cella, ore: Decimal | None) -> None:  # type: ignore[no-untyped-def]
+    """Ore come durata di Excel (ore:minuti, sommabili)."""
+    if ore is not None:
+        cella.value = float(ore) / 24
+        cella.number_format = "[h]:mm"
+
+
+def genera(piano: Piano, bloccate: list[dict[str, Any]], riepilogo: dict[str, Any] | None = None) -> bytes:
     wb = Workbook()
     ws = wb.active
     ws.title = "Pianificazione"
     n = len(piano.settimane)
     ultima = 3 + n * 4 + 3
-    lettera = get_column_letter(ultima)
+    lettera = get_column_letter(ultima + 1)  # + «di cui bloccate»
     ws.merge_cells(f"A1:{lettera}1")
     ws["A1"] = "PIANIFICAZIONE PRODUZIONE"
     ws["A1"].font = Font(bold=True, size=16, color="FFFFFF")
@@ -62,7 +70,7 @@ def genera(piano: Piano, bloccate: list[dict[str, object]]) -> bytes:
         ws.cell(4, col, etichetta).alignment = Alignment(horizontal="center")
         ws.cell(4, col).font = Font(bold=True)
         col += 4
-    ws.merge_cells(start_row=4, start_column=col, end_row=4, end_column=col + 2)
+    ws.merge_cells(start_row=4, start_column=col, end_row=4, end_column=col + 3)
     ws.cell(4, col, f"Riepilogo totale ({n} settimane)").font = Font(bold=True)
 
     intestazioni = [("Area di produzione", None), ("Arretrato (ore:min)", AMBRA), ("N° ord. arretrati", AMBRA)]
@@ -77,10 +85,12 @@ def genera(piano: Piano, bloccate: list[dict[str, object]]) -> bytes:
         (f"Totale {n} sett. (ore:min)", None),
         ("Capacità tot. (ore:min)", None),
         ("Stato complessivo", None),
+        ("di cui bloccate (ore:min)", "C00000"),
     ]
     spiegazioni = {
         1: "Ore = Σ(quantità × prezzo) / resa oraria, per righe con scadenza passata non ancora in bolla.",
         2: "Ordini distinti con righe in arretrato.",
+        len(intestazioni) - 1: "Ore (arretrato + settimane) di righe bloccate o di commesse con una nota bloccante.",
     }
     for i, (testo, colore) in enumerate(intestazioni, start=1):
         c = ws.cell(5, i, testo)
@@ -99,7 +109,7 @@ def genera(piano: Piano, bloccate: list[dict[str, object]]) -> bytes:
             valori += [_n(s.ore), s.n_ordini, _n(s.capacita), _n(s.percentuale)]
         tot = rp.totale
         livello = tot.livello(piano.soglia_attenzione)
-        valori += [_n(rp.ore_settimane), _n(tot.capacita), STATO[livello]]
+        valori += [_n(rp.ore_settimane), _n(tot.capacita), STATO[livello], _n(tot.ore_bloccate) or None]
         for i, v in enumerate(valori, start=1):
             c = ws.cell(riga, i, v)
             c.border = BORDO
@@ -119,42 +129,75 @@ def genera(piano: Piano, bloccate: list[dict[str, object]]) -> bytes:
         stato.font = Font(bold=True, color="FFFFFF" if livello in ("critico", "ok") else "000000")
         ws.cell(riga, ultima - 2).fill = _fill(sfondo)
         # Ore (arretrato, pianificate, capacità, totali) in ore:minuti: durate di Excel, sommabili.
-        colonne_ore = {2, ultima - 2, ultima - 1} | {c for k in range(n) for c in (4 + k * 4, 6 + k * 4)}
+        colonne_ore = {2, ultima - 2, ultima - 1, ultima + 1} | {c for k in range(n) for c in (4 + k * 4, 6 + k * 4)}
         for i in colonne_ore:
             cella = ws.cell(riga, i)
             if isinstance(cella.value, int | float):
                 cella.value = cella.value / 24
                 cella.number_format = "[h]:mm"
+        if tot.ore_bloccate:
+            ws.cell(riga, ultima + 1).font = Font(bold=True, color="C00000")
         for i in range(2, ultima):
             if ws.cell(riga, i).number_format == "General" and isinstance(ws.cell(riga, i).value, float):
                 ws.cell(riga, i).number_format = "0.00"
         riga += 1
-    larghezze = [22, 12, 10] + [13, 9, 12, 10] * n + [13, 13, 12]
+    larghezze = [22, 12, 10] + [13, 9, 12, 10] * n + [13, 13, 12, 13]
     for i, w in enumerate(larghezze, start=1):
         ws.column_dimensions[get_column_letter(i)].width = w
     ws.freeze_panes = "B6"
 
     wb2 = wb.create_sheet("Commesse bloccate")
-    wb2.merge_cells("A1:E1")
+    colonne = [
+        ("Commessa", "commessa", 24),
+        ("Stato", "stato", 20),
+        ("Data scadenza", "scadenza", 13),
+        ("Motivo", "motivo", 26),
+        ("Righe ferme", "righe", 9),
+        ("N° oggetti", "pezzi", 11),
+        ("Valore (€)", "valore", 13),
+        ("Ore (ore:min)", "ore", 12),
+        ("Note bloccanti", "note", 80),
+    ]
+    ultima_b = get_column_letter(len(colonne))
+    wb2.merge_cells(f"A1:{ultima_b}1")
     wb2["A1"] = "COMMESSE BLOCCATE"
     wb2["A1"].font = Font(bold=True, size=14, color="FFFFFF")
     wb2["A1"].fill = _fill(BLU)
-    wb2["A2"] = f"Generato il {piano.generato_il:%d/%m/%Y %H:%M} | Ordini aperti con note che segnalano blocchi"
-    for i, t in enumerate(["Commessa", "Stato", "Data scadenza", "N° oggetti", "Note bloccanti"], start=1):
+    wb2.merge_cells(f"A2:{ultima_b}2")
+    wb2["A2"] = (
+        f"Generato il {piano.generato_il:%d/%m/%Y %H:%M} | Ordini aperti con righe bloccate o con note che segnalano "
+        "blocchi (in quel caso pesa tutto ciò che resta da fare della commessa)"
+    )
+    if riepilogo:
+        wb2.merge_cells(f"A3:{ultima_b}3")
+        peso = f"Peso: {riepilogo['n']} commesse, {riepilogo['righe']} righe, {riepilogo['valore']:.2f} €"
+        if riepilogo["ore"] is not None:
+            peso += f", {riepilogo['ore']:.2f} ore"
+        if riepilogo["perc_ore"] is not None:
+            peso += f" = {riepilogo['perc_ore']}% delle ore ancora da fare"
+        elif riepilogo["perc_valore"] is not None:
+            peso += f" = {riepilogo['perc_valore']}% del valore ancora da fare"
+        wb2["A3"] = peso
+        wb2["A3"].font = Font(bold=True, color="C00000")
+    for i, (t, _chiave, larghezza) in enumerate(colonne, start=1):
         c = wb2.cell(4, i, t)
         c.font = Font(bold=True, color="FFFFFF")
         c.fill = _fill(BLU)
+        wb2.column_dimensions[get_column_letter(i)].width = larghezza
     if not bloccate:
-        wb2.merge_cells("A5:E5")
+        wb2.merge_cells(f"A5:{ultima_b}5")
         wb2["A5"] = "Nessuna commessa bloccata."
     for r, b in enumerate(bloccate, start=5):
-        for i, chiave in enumerate(["commessa", "stato", "scadenza", "pezzi", "note"], start=1):
-            v = b[chiave]
-            wb2.cell(r, i, float(v) if isinstance(v, Decimal) else v)
+        for i, (_t, chiave, _l) in enumerate(colonne, start=1):
+            v = b.get(chiave)
+            c = wb2.cell(r, i, float(v) if isinstance(v, Decimal) else v)
+            if chiave == "ore":
+                _ore_xlsx(c, v)
         wb2.cell(r, 3).number_format = "DD/MM/YYYY"
-        wb2.cell(r, 5).alignment = Alignment(wrap_text=True)
-    for lettera, w in zip("ABCDE", (24, 22, 14, 12, 90), strict=True):
-        wb2.column_dimensions[lettera].width = w
+        wb2.cell(r, 7).number_format = "#,##0.00"
+        wb2.cell(r, len(colonne)).alignment = Alignment(wrap_text=True)
+        if b.get("in_ritardo"):
+            wb2.cell(r, 3).font = Font(bold=True, color="C00000")
     wb2.freeze_panes = "A5"
 
     buf = io.BytesIO()

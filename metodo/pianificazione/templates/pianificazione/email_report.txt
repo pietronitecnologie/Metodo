@@ -1,7 +1,9 @@
 {% autoescape off %}{% if messaggio %}{{ messaggio }}
 
 {% endif %}In allegato il report di pianificazione della produzione per il periodo {{ piano.settimane.0.0|date:"d/m/Y" }} - {% with ultima=piano.settimane|last %}{{ ultima.1|date:"d/m/Y" }}{% endwith %}, generato il {{ piano.generato_il|date:"d/m/Y H:i" }}.
-
+{% if piano.ore_bloccate %}
+Commesse bloccate: {{ piano.ordini_bloccati }}, {{ piano.ore_bloccate }} ore ferme{% if piano.perc_bloccate is not None %} ({{ piano.perc_bloccate }}% del carico){% endif %}. Dettaglio nel foglio "Commesse bloccate".
+{% endif %}
 Pianificazione online: {{ url }}
 -- Metodo
 {% endautoescape %}

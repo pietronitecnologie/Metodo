@@ -1,5 +1,6 @@
 <!doctype html><html lang="it"><body style="font-family:Arial,sans-serif;font-size:14px">
 {% if messaggio %}<p style="white-space:pre-wrap">{{ messaggio }}</p>{% endif %}
 <p>In allegato il report di pianificazione della produzione per il periodo <strong>{{ piano.settimane.0.0|date:"d/m/Y" }} - {% with ultima=piano.settimane|last %}{{ ultima.1|date:"d/m/Y" }}{% endwith %}</strong>, generato il <strong>{{ piano.generato_il|date:"d/m/Y H:i" }}</strong>.</p>
+{% if piano.ore_bloccate %}<p style="color:#C00000"><strong>Commesse bloccate: {{ piano.ordini_bloccati }}</strong>, {{ piano.ore_bloccate }} ore ferme{% if piano.perc_bloccate is not None %} ({{ piano.perc_bloccate }}% del carico){% endif %}. Dettaglio nel foglio «Commesse bloccate».</p>{% endif %}
 <p><a href="{{ url }}">Apri la pianificazione in Metodo</a></p>
 <p style="color:#888">-- Metodo</p></body></html>

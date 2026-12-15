@@ -1,0 +1,16 @@
+{% load metodo %}<div class="card mt-3" id="bloccate"><div class="card-header d-flex flex-wrap gap-2 align-items-baseline">
+  <strong class="me-auto">Commesse bloccate</strong>
+  {% if peso_bloccate.n %}<span class="small text-danger fw-semibold">{{ peso_bloccate.n }} commesse{% if peso_bloccate.in_ritardo %} ({{ peso_bloccate.in_ritardo }} in ritardo){% endif %} · {{ peso_bloccate.righe }} righe · {{ peso_bloccate.pezzi|floatformat:"-2" }} pezzi · {{ peso_bloccate.valore|floatformat:2 }} €{% if peso_bloccate.ore is not None %} · {{ peso_bloccate.ore|ore }} ore{% endif %}</span>
+  {% if peso_bloccate.perc_ore is not None %}<span class="badge text-bg-danger" title="Sulle {{ peso_bloccate.aperto_ore|ore }} ore ancora da fare">{{ peso_bloccate.perc_ore }}% delle ore aperte</span>{% elif peso_bloccate.perc_valore is not None %}<span class="badge text-bg-danger" title="Sui {{ peso_bloccate.aperto_valore|floatformat:2 }} € ancora da fare">{{ peso_bloccate.perc_valore }}% del valore aperto</span>{% endif %}{% endif %}
+</div>
+<p class="small text-muted px-3 pt-2 mb-1">Ordini aperti con righe segnate come bloccate o con una nota che contiene una parola bloccante (Configurazione → Pianificazione):
+nel secondo caso pesa tutto ciò che resta da fare della commessa. Il peso è il lavoro fermo: righe, pezzi, valore e ore.</p>
+<div class="table-responsive"><table class="table table-sm mb-0 align-middle small">
+  <thead><tr><th>Commessa</th><th>Stato</th><th>Scadenza</th><th>Motivo</th><th class="text-end">Righe</th><th class="text-end">Pezzi</th><th class="text-end">Valore €</th><th class="text-end">Ore</th><th>Note</th></tr></thead>
+  <tbody>{% for b in bloccate %}<tr>
+    <td class="text-nowrap"><a href="{{ b.ordine.get_absolute_url }}">{{ b.commessa }}</a></td><td>{{ b.stato }}</td>
+    <td class="{% if b.in_ritardo %}text-danger fw-semibold{% endif %}">{{ b.scadenza|date:"d/m/Y" }}</td><td>{{ b.motivo }}</td>
+    <td class="text-end">{{ b.righe }}</td><td class="text-end">{{ b.pezzi|floatformat:"-2" }}</td><td class="text-end">{{ b.valore|floatformat:2 }}</td>
+    <td class="text-end">{{ b.ore|ore|default:"—" }}</td><td class="text-muted">{{ b.note|truncatechars:160 }}</td></tr>
+  {% empty %}<tr><td colspan="9" class="text-muted text-center py-3">Nessuna commessa bloccata.</td></tr>{% endfor %}</tbody>
+</table></div></div>

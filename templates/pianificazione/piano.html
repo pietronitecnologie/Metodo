@@ -13,18 +13,24 @@ Arretrato dal {{ piano.inizio_arretrato|date:"d/m/Y" }}. Capacità della settima
 {% if piano.resa_mancante %}<div class="alert alert-warning">La resa oraria non è configurata: impostala nelle impostazioni del cliente (<a href="{% url 'committenti:lista' %}">Clienti committenti</a> → Impostazioni → Produzione) per calcolare le ore.</div>{% endif %}
 {% if piano.righe_senza_prezzo %}<div class="alert alert-info py-1 small">{{ piano.righe_senza_prezzo }} righe senza prezzo non sono conteggiate.</div>{% endif %}
 <div class="table-responsive"><table class="table table-sm bg-white align-middle text-center">
-  <thead><tr><th class="text-start">Reparto</th><th>Arretrato</th>{% for e in piano.etichette %}<th>{{ e }}</th>{% endfor %}<th>Totale</th><th>Capacità</th><th>Stato</th></tr></thead>
+  <thead><tr><th class="text-start">Reparto</th><th>Arretrato</th>{% for e in piano.etichette %}<th>{{ e }}</th>{% endfor %}<th>Totale</th><th>Capacità</th><th>Stato</th><th class="text-danger" title="Ore di righe bloccate o di commesse con una nota bloccante (arretrato + settimane)">di cui bloccate</th></tr></thead>
   <tbody>
   {% for r in piano.righe %}{% with t=r.totale %}<tr>
     <td class="text-start">{{ r.nome }}</td>
-    <td>{% if r.arretrato.ore %}<span class="badge text-bg-warning" title="{{ r.arretrato.n_ordini }} ordini arretrati">{{ r.arretrato.ore|ore }}</span>{% else %}—{% endif %}</td>
+    <td>{% if r.arretrato.ore %}<span class="badge text-bg-warning" title="{{ r.arretrato.n_ordini }} ordini arretrati">{{ r.arretrato.ore|ore }}</span>{% if r.arretrato.ore_bloccate %}<div class="small text-danger" title="Arretrato fermo: commesse bloccate">bl. {{ r.arretrato.ore_bloccate|ore }}</div>{% endif %}{% else %}—{% endif %}</td>
     {% for c in r.settimane %}<td>{% include "pianificazione/_cella.html" with cella=c %}</td>{% endfor %}
     <td><strong>{{ r.ore_settimane|ore }}</strong></td>
     <td>{{ t.capacita|ore|default:"N/D" }}</td>
     <td>{% include "pianificazione/_cella.html" with cella=t solo_stato=True %}</td>
+    <td>{% if t.ore_bloccate %}<span class="text-danger fw-semibold" title="{{ t.ordini_bloccati|length }} commesse bloccate">{{ t.ore_bloccate|ore }}</span>{% else %}—{% endif %}</td>
   </tr>{% endwith %}
-  {% empty %}<tr><td colspan="{{ piano.etichette|length|add:5 }}" class="text-muted py-4">Nessun carico pianificato.</td></tr>{% endfor %}
-  </tbody></table></div>
+  {% empty %}<tr><td colspan="{{ piano.etichette|length|add:6 }}" class="text-muted py-4">Nessun carico pianificato.</td></tr>{% endfor %}
+  </tbody>
+  {% if piano.ore_bloccate %}<tfoot><tr class="small"><td colspan="{{ piano.etichette|length|add:5 }}" class="text-end text-muted">Ore ferme per commesse bloccate, sul carico totale di {{ piano.ore_totali|ore }}</td>
+    <td class="text-danger fw-semibold">{{ piano.ore_bloccate|ore }}{% if piano.perc_bloccate is not None %} <span class="small">({{ piano.perc_bloccate }}%)</span>{% endif %}</td></tr></tfoot>{% endif %}
+  </table></div>
+
+{% include "pianificazione/_bloccate.html" %}
 
 <div class="modal fade" id="modale-report"><div class="modal-dialog"><form method="post" action="{% url 'pianificazione:invia_report' %}" class="modal-content">{% csrf_token %}
   <div class="modal-header"><h2 class="h5 modal-title">Invia report</h2><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>

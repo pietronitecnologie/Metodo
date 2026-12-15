@@ -8,7 +8,8 @@ Differenze rispetto a Metodo:
 - le righe di articoli senza reparto non spariscono: finiscono nella riga "Senza reparto";
 - le righe senza prezzo sono contate e segnalate invece di essere ignorate in silenzio;
 - i reparti uniti nel report (gruppo_report) non contano due volte lo stesso ordine;
-- soglie, settimane e orari sono configurabili.
+- soglie, settimane e orari sono configurabili;
+- ogni cella dice quante delle sue ore sono ferme per commesse bloccate (vedi ``bloccate``).
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ import datetime as dt
 from dataclasses import dataclass, field
 from decimal import Decimal
 
+from django.db.models import BooleanField, Value
 from django.utils import timezone
 
 from metodo.anagrafica.models import Articolo
@@ -24,7 +26,7 @@ from metodo.configurazione import servizi as config
 from metodo.core.models import Reparto
 from metodo.ordini.models import RigaOrdine, StatoOrdine
 
-from . import calendario
+from . import bloccate, calendario
 
 STATI_PIANIFICATI = (StatoOrdine.INSERITO, StatoOrdine.EVASIONE_PARZIALE)
 ZERO = Decimal(0)
@@ -35,6 +37,8 @@ class Cella:
     ore: Decimal = ZERO
     ordini: set[int] = field(default_factory=set)
     capacita: Decimal | None = None
+    ore_bloccate: Decimal = ZERO  # di cui ferme: righe bloccate o ordini con nota bloccante
+    ordini_bloccati: set[int] = field(default_factory=set)
 
     @property
     def n_ordini(self) -> int:
@@ -70,6 +74,8 @@ class RigaPiano:
         c = Cella(capacita=sum((s.capacita or ZERO for s in self.settimane), ZERO) or None)
         c.ore = self.arretrato.ore + sum((s.ore for s in self.settimane), ZERO)
         c.ordini = set().union(self.arretrato.ordini, *(s.ordini for s in self.settimane))
+        c.ore_bloccate = self.arretrato.ore_bloccate + sum((s.ore_bloccate for s in self.settimane), ZERO)
+        c.ordini_bloccati = set().union(self.arretrato.ordini_bloccati, *(s.ordini_bloccati for s in self.settimane))
         return c
 
     @property
@@ -87,6 +93,23 @@ class Piano:
     righe: list[RigaPiano]
     righe_senza_prezzo: int = 0
     resa_mancante: bool = False
+
+    @property
+    def ore_totali(self) -> Decimal:
+        return sum((r.totale.ore for r in self.righe), ZERO)
+
+    @property
+    def ore_bloccate(self) -> Decimal:
+        return sum((r.totale.ore_bloccate for r in self.righe), ZERO)
+
+    @property
+    def ordini_bloccati(self) -> int:
+        return len(set().union(*(r.totale.ordini_bloccati for r in self.righe)))
+
+    @property
+    def perc_bloccate(self) -> Decimal | None:
+        totale = self.ore_totali
+        return (self.ore_bloccate / totale * 100).quantize(Decimal("0.1")) if totale else None
 
     @property
     def etichette(self) -> list[str]:
@@ -144,8 +167,11 @@ def calcola(adesso: dt.datetime | None = None, committenti: list[int] | None = N
         qs = qs.filter(ordine__committente__in=committenti)
     if config.leggi("pianificazione.solo_ordini_con_appendice"):
         qs = qs.exclude(ordine__appendice="")
-    for articolo, qta, prezzo, scadenza, ordine_id, cid in qs.values_list(
-        "articolo", "qta", "prezzo_unitario", "data_scadenza", "ordine_id", "ordine__committente_id"
+    nota = bloccate.nota_bloccante("ordine")
+    qs = qs.annotate(_nota=nota if nota is not None else Value(False, output_field=BooleanField()))
+    campi = ("articolo", "qta", "prezzo_unitario", "data_scadenza", "ordine_id", "ordine__committente_id")
+    for articolo, qta, prezzo, scadenza, ordine_id, cid, segnata, con_nota in qs.values_list(
+        *campi, "bloccata", "_nota"
     ):
         if prezzo is None:
             piano.righe_senza_prezzo += 1
@@ -157,10 +183,14 @@ def calcola(adesso: dt.datetime | None = None, committenti: list[int] | None = N
         cella = rp.arretrato if scadenza < lun else rp.settimane[(scadenza - lun).days // 7]
         cella.ore += ore
         cella.ordini.add(ordine_id)
+        if segnata or con_nota:
+            cella.ore_bloccate += ore
+            cella.ordini_bloccati.add(ordine_id)
 
     for rp in righe_piano.values():
         for c in [rp.arretrato, *rp.settimane]:
             c.ore = c.ore.quantize(Decimal("0.01"))
+            c.ore_bloccate = c.ore_bloccate.quantize(Decimal("0.01"))
     piano.righe = [rp for rp in righe_piano.values() if rp.totale.ore > 0]
     return piano
 
@@ -182,6 +212,8 @@ def raggruppa_per_report(piano: Piano) -> list[RigaPiano]:
         for dst, src in zip([g.arretrato, *g.settimane], [rp.arretrato, *rp.settimane], strict=True):
             dst.ore += src.ore
             dst.ordini |= src.ordini
+            dst.ore_bloccate += src.ore_bloccate
+            dst.ordini_bloccati |= src.ordini_bloccati
             if src.capacita:
                 dst.capacita = (dst.capacita or ZERO) + src.capacita
     return risultato

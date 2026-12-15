@@ -13,7 +13,7 @@ from metodo.core.permessi import F, richiede_permesso
 from metodo.ordini.models import Ordine
 from metodo.ordini.servizi import OperazioneNonConsentita
 
-from . import calendario, piano, servizi
+from . import bloccate, calendario, piano, servizi
 
 
 def _reparti(request: HttpRequest):  # type: ignore[no-untyped-def]
@@ -41,12 +41,16 @@ def _xlsx(nome: str, contenuto: bytes) -> HttpResponse:
 @require_GET
 @richiede_permesso(F.PIANIFICAZIONE)
 def pagina(request: HttpRequest) -> HttpResponse:
-    p = piano.calcola(committenti=committenti.ids(request))
+    ids = committenti.ids(request)
+    p = piano.calcola(committenti=ids)
+    voci = servizi.commesse_bloccate(ids)
     return render(
         request,
         "pianificazione/piano.html",
         {
             "piano": p,
+            "bloccate": voci,
+            "peso_bloccate": bloccate.riepilogo(voci, ids),
             "reparti": _reparti(request),
             "colonne_settimane": list(zip(p.etichette, range(len(p.settimane)), strict=True)),
             "committente_filtrato": committenti.filtrato(request),

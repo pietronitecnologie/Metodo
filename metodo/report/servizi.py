@@ -25,7 +25,7 @@ from metodo.core.permessi import ha_permesso
 from metodo.importazione.models import ProblemaImportazione
 from metodo.ordini.models import Ordine, RigaOrdine, StatoOrdine, StatoRiga
 from metodo.ordini.servizi import OperazioneNonConsentita
-from metodo.pianificazione import calendario, piano
+from metodo.pianificazione import bloccate, calendario, piano
 
 from .models import OreLavorate
 
@@ -104,6 +104,8 @@ def dashboard(oggi: dt.date | None = None, committenti: Committenti = None, parz
     p = piano.calcola(committenti=committenti)
     carico = sum((r.settimane[0].ore for r in p.righe), ZERO) if p.righe else ZERO
     capacita = sum((r.settimane[0].capacita or ZERO for r in p.righe), ZERO)
+    carico_bloccato = sum((r.settimane[0].ore_bloccate for r in p.righe), ZERO)
+    voci_bloccate = bloccate.elenco(committenti, oggi)
     return {
         "per_stato": [(StatoOrdine(s).label, per_stato.get(s, 0)) for s in APERTI],
         "in_ritardo": in_ritardo.count(),
@@ -125,6 +127,10 @@ def dashboard(oggi: dt.date | None = None, committenti: Committenti = None, parz
             for s in settimane
         ],
         "carico": carico,
+        "carico_bloccato": carico_bloccato,
+        "arretrato_bloccato": sum((r.arretrato.ore_bloccate for r in p.righe), ZERO),
+        "bloccate": sorted(voci_bloccate, key=lambda v: (v["ore"] or ZERO, v["valore"]), reverse=True)[:10],
+        "peso_bloccate": bloccate.riepilogo(voci_bloccate, committenti),
         "capacita": capacita,
         "saturazione": int(carico / capacita * 100) if capacita else None,
     }
@@ -319,6 +325,19 @@ def evaso_consegnato_per_settimana(settimane: list[dt.date], committenti: Commit
     Stessi dati di ``materiale_per_reparto``, girati: ore = valore / resa oraria."""
     per_reparto, _ = materiale_per_reparto(settimane, committenti)
     reparti = [r["reparto"] for r in per_reparto]
+    # Di cui bloccate: ore delle righe in scadenza nella settimana che oggi sono ferme (commesse bloccate).
+    tabella = config.rese()
+    ore_bloccate: dict[dt.date, Decimal | None] = defaultdict(lambda: None)
+    ordini_bloccati: dict[dt.date, set[int]] = defaultdict(set)
+    for scadenza, qta, prezzo, cid, oid in (
+        bloccate.righe(committenti)
+        .filter(data_scadenza__range=(settimane[0], settimane[-1] + dt.timedelta(days=6)))
+        .exclude(prezzo_unitario=None)
+        .values_list("data_scadenza", "qta", "prezzo_unitario", "ordine__committente_id", "ordine_id")
+    ):
+        lun = calendario.lunedi(scadenza)
+        ore_bloccate[lun] = _somma_ore(ore_bloccate[lun], qta * prezzo, cid, tabella)
+        ordini_bloccati[lun].add(oid)
     righe = []
     for i, lunedi in reversed(list(enumerate(settimane))):
         celle = [r["celle"][i] for r in per_reparto]
@@ -328,6 +347,8 @@ def evaso_consegnato_per_settimana(settimane: list[dt.date], committenti: Commit
                 "domenica": lunedi + dt.timedelta(days=6),
                 "celle": celle,
                 "tot_scadenza": _somma(c["scadenza"] for c in celle),
+                "tot_bloccate": _ore(ore_bloccate[lunedi]),
+                "n_bloccate": len(ordini_bloccati[lunedi]),
                 "tot_consegnato": _somma(c["consegnato"] for c in celle),
                 "tot_timbrate": _somma(c["timbrate"] for c in celle),
             }
@@ -341,6 +362,8 @@ def evaso_consegnato_per_settimana(settimane: list[dt.date], committenti: Commit
         "righe": righe,
         "totali": totali,
         "totale_scadenza": _somma(t["scadenza"] for t in totali),
+        "totale_bloccate": _somma(r["tot_bloccate"] for r in righe),
+        "n_bloccate": len(set().union(*ordini_bloccati.values())),
         "totale_consegnato": _somma(t["consegnato"] for t in totali),
         "totale_timbrate": _somma(t["timbrate"] for t in totali),
         "resa_configurata": config.resa_configurata(committenti),
@@ -632,6 +655,7 @@ def puntualita_arretrato(settimane: list[dt.date], committenti: Committenti = No
         F("qta") * F("prezzo_unitario"), output_field=DecimalField(max_digits=20, decimal_places=7)
     )
     ore_riga = config.espressione_ore()
+    bloccata = bloccate.condizione()  # stato attuale: righe ancora ferme oggi
     oggi = timezone.localdate()
     righe = []
     for lun in reversed(settimane):
@@ -659,7 +683,14 @@ def puntualita_arretrato(settimane: list[dt.date], committenti: Committenti = No
             _righe(committenti)
             .filter(stato=StatoRiga.ATTIVA, data_scadenza__lt=riferimento, creato_il__lt=fine)
             .filter(Q(bolla_emessa=False) | Q(data_consegna__gte=riferimento))
-            .aggregate(n=Count("pk"), valore=Sum(valore), ore=Sum(ore_riga))
+            .aggregate(
+                n=Count("pk"),
+                valore=Sum(valore),
+                ore=Sum(ore_riga),
+                n_bloccate=Count("pk", filter=bloccata),
+                ore_bloccate=Sum(ore_riga, filter=bloccata),
+                ordini_bloccati=Count("ordine", filter=bloccata, distinct=True),
+            )
         )
         perc = _percentuale(Decimal(puntuali), Decimal(consegnate)) if consegnate else None
         righe.append(
@@ -674,6 +705,12 @@ def puntualita_arretrato(settimane: list[dt.date], committenti: Committenti = No
                 "ritardo_medio": (Decimal(giorni_ritardo) / ritardo).quantize(Decimal("0.1")) if ritardo else None,
                 "arretrato_righe": arretrato["n"],
                 "arretrato_ore": (arretrato["ore"].quantize(Decimal("0.01")) if arretrato["ore"] else None),
+                "bloccate_righe": arretrato["n_bloccate"],
+                "bloccate_ordini": arretrato["ordini_bloccati"],
+                "bloccate_ore": _ore(arretrato["ore_bloccate"]),
+                "bloccate_perc": _percentuale(arretrato["ore_bloccate"], arretrato["ore"])
+                if arretrato["ore_bloccate"]
+                else None,
             }
         )
     return righe

@@ -759,8 +759,9 @@ PARAMETRI: tuple[Parametro, ...] = (
         Tipo.TESTO,
         Gruppo.PIANIFICAZIONE,
         "Parole delle note bloccanti",
-        "Una commessa con una nota che contiene una di queste parole (separate da virgola) compare tra le "
-        "'Commesse bloccate' del report.",
+        "Una commessa con una nota che contiene una di queste parole (separate da virgola) è bloccata, come "
+        "quelle con righe segnate bloccate: tutto ciò che le resta da fare pesa come lavoro fermo in dashboard, "
+        "pianificazione e report.",
         default="manca, bloccat",
     ),
     Parametro(

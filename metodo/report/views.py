@@ -279,13 +279,21 @@ def settimane(request: HttpRequest) -> HttpResponse:
         intestazione = ["Settimana dal", "Al"]
         for rep in dati["reparti"]:
             intestazione += [f"{rep} – in scadenza", f"{rep} – consegnate", f"{rep} – timbrate"]
-        intestazione += ["Totale in scadenza", "Totale consegnate", "Totale timbrate"]
+        intestazione += ["Totale in scadenza", "di cui bloccate", "Totale consegnate", "Totale timbrate"]
         out = []
         for r in dati["righe"]:
             riga = [r["lunedi"], r["domenica"]]
             for c in r["celle"]:
                 riga += [Ore(c["scadenza"]), Ore(c["consegnato"]), Ore(c["timbrate"])]
-            out.append([*riga, Ore(r["tot_scadenza"]), Ore(r["tot_consegnato"]), Ore(r["tot_timbrate"])])
+            out.append(
+                [
+                    *riga,
+                    Ore(r["tot_scadenza"]),
+                    Ore(r["tot_bloccate"]),
+                    Ore(r["tot_consegnato"]),
+                    Ore(r["tot_timbrate"]),
+                ]
+            )
         return _xlsx("EvasoConsegnatoPerSettimana.xlsx", intestazione, out)
     return render(request, "report/settimane.html", {**dati, "fino_a": fino_a, "n": n, **_ambito(request)})
 
@@ -348,6 +356,10 @@ def puntualita(request: HttpRequest) -> HttpResponse:
                 "Ritardo medio (giorni)",
                 "Arretrato a fine settimana (righe)",
                 "Arretrato (ore)",
+                "di cui bloccate (righe)",
+                "di cui bloccate (commesse)",
+                "di cui bloccate (ore)",
+                "di cui bloccate (% ore)",
             ],
             [
                 [
@@ -360,6 +372,10 @@ def puntualita(request: HttpRequest) -> HttpResponse:
                     r["ritardo_medio"],
                     r["arretrato_righe"],
                     Ore(r["arretrato_ore"]),
+                    r["bloccate_righe"],
+                    r["bloccate_ordini"],
+                    Ore(r["bloccate_ore"]),
+                    r["bloccate_perc"],
                 ]
                 for r in righe
             ],

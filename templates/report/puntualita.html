@@ -6,19 +6,23 @@
 {% include "committenti/_avviso_report.html" %}
 <p class="small text-muted">Per ogni settimana, dalla più recente: righe consegnate (messe in bolla) <strong>entro la scadenza</strong> o
 <strong>in ritardo</strong>, con il ritardo medio, e l'<strong>arretrato a fine settimana</strong>: righe già scadute e non ancora consegnate
-a quella data. Puntualità: verde da 95%, giallo da 85%, rosso sotto.</p>
+a quella data. Puntualità: verde da 95%, giallo da 85%, rosso sotto. <strong class="text-danger">di cui bloccate</strong>: la parte
+dell'arretrato ancora ferma oggi (righe bloccate o commesse con una nota bloccante), con il suo peso in ore sull'arretrato.</p>
 {% if not resa_configurata %}<div class="alert alert-warning py-2 small">La resa oraria non è configurata nelle impostazioni del cliente (<a href="{% url 'committenti:lista' %}">Clienti committenti</a> → Impostazioni → Produzione): l'arretrato si vede solo in righe.</div>{% endif %}
 {% include "report/_periodo.html" %}
 <div class="table-responsive"><table class="table table-sm table-bordered align-middle text-end small">
-  <thead><tr><th rowspan="2" class="text-start align-middle">Settimana</th><th colspan="5" class="text-center">Consegne della settimana (righe)</th><th colspan="2" class="text-center">Arretrato a fine settimana</th></tr>
+  <thead><tr><th rowspan="2" class="text-start align-middle">Settimana</th><th colspan="5" class="text-center">Consegne della settimana (righe)</th><th colspan="2" class="text-center">Arretrato a fine settimana</th><th colspan="3" class="text-center text-danger">di cui bloccate</th></tr>
     <tr><th class="fw-normal">consegnate</th><th class="fw-normal">puntuali</th><th class="fw-normal">in ritardo</th><th class="fw-normal">puntualità</th><th class="fw-normal">ritardo medio</th>
-      <th class="fw-normal">righe</th><th class="fw-normal">ore</th></tr></thead>
+      <th class="fw-normal">righe</th><th class="fw-normal">ore</th>
+      <th class="fw-normal text-danger">righe (commesse)</th><th class="fw-normal text-danger">ore</th><th class="fw-normal text-danger">peso</th></tr></thead>
   <tbody>{% for r in righe %}<tr{% if forloop.first %} class="table-active"{% endif %}>
     <td class="text-start text-nowrap">{{ r.lunedi|date:"d/m" }} – {{ r.domenica|date:"d/m/Y" }}{% if forloop.first %} <span class="badge text-bg-primary">corrente</span>{% endif %}</td>
     <td>{{ r.consegnate }}</td><td>{{ r.puntuali }}</td><td class="{% if r.in_ritardo %}text-danger{% endif %}">{{ r.in_ritardo }}</td>
     <td>{% include "report/_perc.html" with valore=r.puntualita classe=r.classe %}</td>
     <td>{% if r.ritardo_medio is not None %}{{ r.ritardo_medio }} gg{% else %}—{% endif %}</td>
-    <td>{{ r.arretrato_righe }}</td><td>{{ r.arretrato_ore|ore|default:"—" }}</td></tr>
+    <td>{{ r.arretrato_righe }}</td><td>{{ r.arretrato_ore|ore|default:"—" }}</td>
+    <td class="text-danger">{% if r.bloccate_righe %}{{ r.bloccate_righe }} ({{ r.bloccate_ordini }}){% else %}—{% endif %}</td>
+    <td class="text-danger">{{ r.bloccate_ore|ore|default:"—" }}</td><td class="text-danger">{% if r.bloccate_perc is not None %}{{ r.bloccate_perc }}%{% else %}—{% endif %}</td></tr>
   {% empty %}<tr><td colspan="99" class="text-muted text-center">Nessun dato nel periodo.</td></tr>{% endfor %}</tbody>
 </table></div>
 {% endblock %}

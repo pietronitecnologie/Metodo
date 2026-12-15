@@ -7,11 +7,15 @@
 <div class="row g-2 mb-3">
   {% for etichetta, n in per_stato %}<div class="col-6 col-md-3 col-xl"><div class="card card-body py-2"><div class="small text-muted">{{ etichetta }}</div><div class="fs-4 fw-semibold">{{ n }}</div></div></div>{% endfor %}
   <div class="col-6 col-md-3 col-xl"><div class="card card-body py-2 {% if in_ritardo %}border-danger{% endif %}"><div class="small text-muted">Ordini in ritardo</div><div class="fs-4 fw-semibold {% if in_ritardo %}text-danger{% endif %}">{{ in_ritardo }}</div></div></div>
+  <div class="col-6 col-md-3 col-xl"><a class="card card-body py-2 text-decoration-none text-body {% if peso_bloccate.n %}border-danger{% endif %}" href="#bloccate"><div class="small text-muted">Commesse bloccate</div>
+    <div class="fs-4 fw-semibold {% if peso_bloccate.n %}text-danger{% endif %}">{{ peso_bloccate.n }}{% if peso_bloccate.ore is not None and peso_bloccate.n %} <span class="fs-6 fw-normal">· {{ peso_bloccate.ore|ore }} h</span>{% endif %}</div>
+    {% if peso_bloccate.n %}<div class="small text-muted">{% if peso_bloccate.perc_ore is not None %}{{ peso_bloccate.perc_ore }}% delle ore aperte{% elif peso_bloccate.perc_valore is not None %}{{ peso_bloccate.perc_valore }}% del valore aperto{% endif %}</div>{% endif %}</a></div>
 </div>
 <div class="row g-2 mb-3">
   <div class="col-6 col-md-3"><div class="card card-body py-2"><div class="small text-muted">Carico settimana corrente</div>
     <div class="fs-5 fw-semibold">{{ carico|ore }}{% if capacita %} <span class="small text-muted">/ {{ capacita|ore }}</span>{% endif %}</div>
-    {% if saturazione is not None %}<div class="progress" style="height:6px"><div class="progress-bar {% if saturazione > 100 %}bg-danger{% elif saturazione > 80 %}bg-warning{% else %}bg-success{% endif %}" style="width: {% if saturazione > 100 %}100{% else %}{{ saturazione }}{% endif %}%"></div></div>{% endif %}</div></div>
+    {% if saturazione is not None %}<div class="progress" style="height:6px"><div class="progress-bar {% if saturazione > 100 %}bg-danger{% elif saturazione > 80 %}bg-warning{% else %}bg-success{% endif %}" style="width: {% if saturazione > 100 %}100{% else %}{{ saturazione }}{% endif %}%"></div></div>{% endif %}
+    {% if carico_bloccato or arretrato_bloccato %}<div class="small text-danger mt-1" title="Ore di commesse bloccate nel carico della settimana e nell'arretrato">di cui bloccate {{ carico_bloccato|ore|default:"0:00" }}{% if arretrato_bloccato %} · arretrato bloccato {{ arretrato_bloccato|ore }}{% endif %}</div>{% endif %}</div></div>
   <div class="col-6 col-md-3"><a class="card card-body py-2 text-decoration-none text-body" href="{% url 'consegne:pagina' %}"><div class="small text-muted">Ordini da consegnare</div><div class="fs-5 fw-semibold">{{ da_consegnare }}</div></a></div>
   <div class="col-6 col-md-3"><a class="card card-body py-2 text-decoration-none text-body" href="{% url 'consegne:ddt' %}"><div class="small text-muted">Righe consegnate senza DDT</div><div class="fs-5 fw-semibold">{{ senza_ddt }}</div></a></div>
   <div class="col-6 col-md-3"><a class="card card-body py-2 text-decoration-none text-body" href="{% url 'importazione:problemi' %}"><div class="small text-muted">Problemi di importazione / email in errore</div><div class="fs-5 fw-semibold {% if problemi_importazione or email_in_errore %}text-danger{% endif %}">{{ problemi_importazione }} / {{ email_in_errore }}</div></a></div>
@@ -29,4 +33,13 @@
   <div class="col-lg-3"><div class="card h-100"><div class="card-header"><strong>Prossime scadenze</strong></div><ul class="list-group list-group-flush small">
     {% for o in prossime %}<li class="list-group-item d-flex"><a class="me-auto" href="{{ o.get_absolute_url }}">{{ o.codice_breve }}</a><span>{{ o.data_scadenza|date:"d/m" }}</span></li>{% empty %}<li class="list-group-item text-muted">Nessuna.</li>{% endfor %}</ul></div></div>
 </div>
+<div class="card mt-3" id="bloccate"><div class="card-header d-flex flex-wrap gap-2 align-items-baseline"><strong class="me-auto">Commesse bloccate: peso</strong>
+  {% if peso_bloccate.n %}<span class="small text-danger">{{ peso_bloccate.n }} commesse{% if peso_bloccate.in_ritardo %} ({{ peso_bloccate.in_ritardo }} in ritardo){% endif %} · {{ peso_bloccate.righe }} righe · {{ peso_bloccate.pezzi|floatformat:"-2" }} pezzi · {{ peso_bloccate.valore|floatformat:2 }} €{% if peso_bloccate.ore is not None %} · {{ peso_bloccate.ore|ore }} ore{% endif %}{% if peso_bloccate.perc_valore is not None %} · {{ peso_bloccate.perc_valore }}% del valore aperto{% endif %}</span>{% endif %}
+  {% if perms.core.pianificazione %}<a class="small" href="{% url 'pianificazione:pagina' %}#bloccate">tutte</a>{% endif %}</div>
+  {% if bloccate %}{% if peso_bloccate.aperto_valore %}<div class="progress rounded-0" style="height:6px" title="Quota del valore ancora da fare ferma per blocchi"><div class="progress-bar bg-danger" style="width: {{ peso_bloccate.perc_valore|default:0|floatformat:0 }}%"></div></div>{% endif %}
+  <div class="table-responsive"><table class="table table-sm mb-0 small align-middle"><thead><tr><th>Commessa</th><th>Scadenza</th><th>Motivo</th><th class="text-end">Righe</th><th class="text-end">Pezzi</th><th class="text-end">Valore €</th><th class="text-end">Ore</th></tr></thead><tbody>
+  {% for b in bloccate %}<tr><td class="text-nowrap"><a href="{{ b.ordine.get_absolute_url }}">{{ b.ordine.codice_breve }}</a></td><td class="{% if b.in_ritardo %}text-danger{% endif %}">{{ b.scadenza|date:"d/m/y" }}</td>
+    <td title="{{ b.note }}">{{ b.motivo }}</td><td class="text-end">{{ b.righe }}</td><td class="text-end">{{ b.pezzi|floatformat:"-2" }}</td><td class="text-end">{{ b.valore|floatformat:2 }}</td><td class="text-end">{{ b.ore|ore|default:"—" }}</td></tr>{% endfor %}
+  </tbody></table></div>{% if peso_bloccate.n > bloccate|length %}<div class="card-footer small text-muted">Le {{ bloccate|length }} più pesanti su {{ peso_bloccate.n }}.</div>{% endif %}
+  {% else %}<div class="card-body small text-muted">Nessuna commessa bloccata.</div>{% endif %}</div>
 {% endblock %}

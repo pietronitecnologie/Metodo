@@ -10,7 +10,7 @@ from typing import Any
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import Count, Exists, IntegerField, OuterRef, Q, QuerySet, Subquery, Sum
+from django.db.models import Count, IntegerField, OuterRef, QuerySet, Subquery, Sum
 from django.db.models.functions import Coalesce
 from django.template.loader import render_to_string
 from django.utils import timezone
@@ -25,7 +25,7 @@ from metodo.core.permessi import F, ha_permesso
 from metodo.ordini.models import Ordine, RigaOrdine, StatoOrdine, StatoRiga
 from metodo.ordini.servizi import OperazioneNonConsentita
 
-from . import calendario, piano, report_xlsx
+from . import bloccate, calendario, piano, report_xlsx
 
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
@@ -50,51 +50,17 @@ def aggiorna_soglia(reparto_id: int, valore: str, utente: Any) -> Reparto:
 
 # ----------------------------------------------------------------------------------------- commesse bloccate
 def commesse_bloccate(committenti: list[int] | None = None) -> list[dict[str, object]]:
-    parole = [p.strip().lower() for p in config.leggi("pianificazione.parole_bloccanti").split(",") if p.strip()]
-    if not parole:
-        return []
-    filtro = Q()
-    for p in parole:
-        filtro |= Q(testo__icontains=p)
-    note = Nota.objects.visibili().filter(filtro)
-    pezzi = (
-        RigaOrdine.objects.filter(ordine=OuterRef("pk"), stato=StatoRiga.ATTIVA, bolla_emessa=False)
-        .order_by()
-        .values("ordine")
-        .annotate(t=Sum("qta"))
-        .values("t")
-    )
-    ordini = (
-        Ordine.objects.filter(
-            stato__in=[StatoOrdine.INSERITO, StatoOrdine.IN_LAVORAZIONE, StatoOrdine.EVASIONE_PARZIALE]
-        )
-        .filter(Exists(note.filter(ordine=OuterRef("pk"))))
-        .annotate(pezzi=Subquery(pezzi))
-        .order_by("data_scadenza", "anno", "serie", "numero", "appendice")
-    )
-    if committenti is not None:
-        ordini = ordini.filter(committente__in=committenti)
-    testi: dict[int, list[str]] = defaultdict(list)
-    for ordine_id, testo in note.filter(ordine__in=ordini).order_by("creata_il").values_list("ordine_id", "testo"):
-        testi[ordine_id].append(testo)
-    return [
-        {
-            "ordine": o,
-            "commessa": o.codice,
-            "stato": o.get_stato_display(),
-            "scadenza": o.data_scadenza,
-            "pezzi": o.pezzi or Decimal(0),
-            "note": " | ".join(testi[o.pk]),
-        }
-        for o in ordini
-    ]
+    """Commesse bloccate (righe segnate o note bloccanti) con il loro peso: vedi ``bloccate``."""
+    return bloccate.elenco(committenti)
 
 
 def genera_xlsx(
     adesso: dt.datetime | None = None, committenti: list[int] | None = None
 ) -> tuple[str, bytes, piano.Piano]:
     p = piano.calcola(adesso, committenti)
-    return f"pianificazione_{p.generato_il:%Y%m%d}.xlsx", report_xlsx.genera(p, commesse_bloccate(committenti)), p
+    voci = commesse_bloccate(committenti)
+    contenuto = report_xlsx.genera(p, voci, bloccate.riepilogo(voci, committenti))
+    return f"pianificazione_{p.generato_il:%Y%m%d}.xlsx", contenuto, p
 
 
 # ----------------------------------------------------------------------------------------- report email
