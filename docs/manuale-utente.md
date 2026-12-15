@@ -889,6 +889,8 @@ non tutti i lavoratori devono essere dipendenti.
 - **Nuovo dipendente**: da un lavoratore esistente (l'elenco mostra solo gli attivi; *Mostra anche i lavoratori
   non attivi* li aggiunge; nome, cognome e matricola si prendono dal lavoratore) oppure creando insieme lavoratore e dipendente (nome,
   cognome, matricola). **Importa dai lavoratori** crea in un colpo i dipendenti di tutti i lavoratori attivi con matricola.
+- L'elenco si filtra per stato (attivi, non attivi, tutti), **committente** e **reparto**, a cascata: scelto il
+  committente, il menu dei reparti mostra solo quelli dei suoi dipendenti.
 - Nella scheda *Anagrafica* si correggono anche **nome, cognome e matricola**: sono quelli del lavoratore, quindi
   cambiano anche nelle Timbrature; la matricola deve restare unica ed è quella con cui il dipendente entra nel
   portale.

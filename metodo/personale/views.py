@@ -95,6 +95,8 @@ COLONNE_DIPENDENTI = {
     "nome": Colonna(
         "lavoratore__cognome", testo=["lavoratore__nome"], ordine=["lavoratore__cognome", "lavoratore__nome"]
     ),
+    "committente": Colonna("lavoratore__committente__nome"),
+    "reparto": Colonna("lavoratore__reparto__nome"),
     "mansione": Colonna("mansione"),
     "contratto": Colonna("tipo_contratto", scelte=TipoContratto.choices),
     "assunzione": Colonna("data_assunzione", tipo="data"),
@@ -156,7 +158,7 @@ def pagina(request: HttpRequest) -> HttpResponse:
 # --------------------------------------------------------------------------------------------- dipendenti
 @richiede_permesso(F.PERSONALE_GESTIRE)
 def dipendenti(request: HttpRequest) -> HttpResponse:
-    qs = Dipendente.objects.select_related("lavoratore", "lavoratore__reparto").annotate(
+    qs = Dipendente.objects.select_related("lavoratore", "lavoratore__reparto", "lavoratore__committente").annotate(
         non_letti=Count(
             "documenti",
             filter=Q(
@@ -179,8 +181,10 @@ def dipendenti(request: HttpRequest) -> HttpResponse:
         qs = qs.filter(attivo=True)
     elif stato == "cessati":
         qs = qs.filter(attivo=False)
+    f = _cascata(request, qs)
+    qs = f.pop("qs")
     pagina = Paginator(colonne.applica(qs, request, COLONNE_DIPENDENTI), 50).get_page(request.GET.get("pagina"))
-    return _render(request, "personale/dipendenti.html", {"pagina": pagina, "q": q, "stato": stato})
+    return _render(request, "personale/dipendenti.html", {"pagina": pagina, "q": q, "stato": stato, "f": f})
 
 
 @richiede_permesso(F.PERSONALE_GESTIRE)
@@ -800,25 +804,20 @@ def _richieste_periodo(dal: dt.date, al: dt.date, stati: list[str], dipendenti: 
     )
 
 
-def _filtri_ferie(request: HttpRequest) -> dict[str, Any]:
-    """Filtri del calendario ferie, a cascata: committente → reparto → dipendente.
+def _cascata(request: HttpRequest, base: Any) -> dict[str, Any]:
+    """Filtri a cascata committente → reparto su un elenco di dipendenti.
 
-    Restituisce anche le scelte dei menu già ristrette (reparti e dipendenti del committente scelto) e i
-    dipendenti da mostrare; un reparto o un dipendente che non appartiene al livello sopra viene ignorato."""
+    I reparti proposti sono solo quelli dei dipendenti del committente scelto; un committente non visibile
+    all'utente o un reparto che non appartiene al committente vengono ignorati."""
     from metodo.committenti.servizi import accessibili
     from metodo.core.models import Reparto
 
-    stato = request.GET.get("stato", "")
-    stati = {"attesa": [StatoRichiesta.IN_ATTESA], "approvate": [StatoRichiesta.APPROVATA]}.get(
-        stato, [StatoRichiesta.IN_ATTESA, StatoRichiesta.APPROVATA]
-    )
     committenti = list(accessibili(request.user))
     ids_committenti = {c.pk for c in committenti}
     committente = request.GET.get("committente", "")
     if not (committente.isdigit() and int(committente) in ids_committenti):
         committente = ""
-    base = Dipendente.objects.filter(attivo=True).select_related("lavoratore", "lavoratore__committente")
-    if len(committenti) > 1 or committente:
+    if len(committenti) > 1:
         # Dipendenti dei committenti visibili all'utente (e quelli senza committente).
         base = base.filter(Q(lavoratore__committente__in=ids_committenti) | Q(lavoratore__committente=None))
     if committente:
@@ -829,22 +828,34 @@ def _filtri_ferie(request: HttpRequest) -> dict[str, Any]:
         reparto = ""
     if reparto:
         base = base.filter(lavoratore__reparto_id=int(reparto))
-    ordinati = base.order_by("lavoratore__cognome", "lavoratore__nome", "pk")
+    return {
+        "committente": committente,
+        "reparto": reparto,
+        "committenti": committenti if len(committenti) > 1 else [],
+        "reparti": reparti,
+        "qs": base,
+    }
+
+
+def _filtri_ferie(request: HttpRequest) -> dict[str, Any]:
+    """Filtri del calendario ferie, a cascata: committente → reparto → dipendente."""
+    stato = request.GET.get("stato", "")
+    stati = {"attesa": [StatoRichiesta.IN_ATTESA], "approvate": [StatoRichiesta.APPROVATA]}.get(
+        stato, [StatoRichiesta.IN_ATTESA, StatoRichiesta.APPROVATA]
+    )
+    c = _cascata(request, Dipendente.objects.filter(attivo=True).select_related("lavoratore"))
+    ordinati = c.pop("qs").order_by("lavoratore__cognome", "lavoratore__nome", "pk")
     dipendente = request.GET.get("dipendente", "")
     if not (dipendente.isdigit() and ordinati.filter(pk=int(dipendente)).exists()):
         dipendente = ""
-    mostrati = ordinati.filter(pk=int(dipendente)) if dipendente else ordinati
     return {
+        **c,
         "stato": stato,
         "stati": stati,
-        "committente": committente,
-        "reparto": reparto,
         "dipendente": dipendente,
         "solo_con": request.GET.get("solo_con") == "1",
-        "committenti": committenti if len(committenti) > 1 else [],
-        "reparti": reparti,
         "scelta_dipendenti": ordinati,
-        "dipendenti": mostrati,
+        "dipendenti": ordinati.filter(pk=int(dipendente)) if dipendente else ordinati,
     }
 
 

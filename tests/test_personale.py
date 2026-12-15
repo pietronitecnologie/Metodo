@@ -384,3 +384,28 @@ def test_elimina_categorie_e_tipi_non_usati(client, hr, mario, settings, tmp_pat
     client.post(url, {"azione": "elimina_tipo", "pk": tipo.pk})
     assert not CategoriaDocumento.objects.filter(pk=nuova.pk).exists()
     assert not TipoScadenza.objects.filter(pk=tipo.pk).exists()
+
+
+def test_dipendenti_filtri_committente_e_reparto(client, hr):
+    from metodo.committenti.models import Committente
+    from metodo.core.models import Reparto
+
+    a = Committente.objects.create(codice="AAA", nome="Alfa")
+    b = Committente.objects.create(codice="BBB", nome="Beta")
+    sal = Reparto.objects.create(codice="SAL", nome="Saldatura")
+    ver = Reparto.objects.create(codice="VER", nome="Verniciatura")
+    for nome, matr, comm, rep in (("Rossi", "1", a, sal), ("Verdi", "2", a, ver), ("Bianchi", "3", b, ver)):
+        servizi.crea_dipendente(
+            Lavoratore.objects.create(nome="X", cognome=nome, matricola=matr, committente=comm, reparto=rep)
+        )
+    url = reverse("personale:dipendenti")
+    html = client.get(url).content.decode()
+    assert all(n in html for n in ("Rossi", "Verdi", "Bianchi", "Alfa", "Beta", "Saldatura"))
+    html = client.get(url + f"?committente={b.pk}").content.decode()
+    assert "Bianchi" in html and "Rossi" not in html and "Verdi" not in html
+    assert ">Saldatura<" not in html  # il menu reparti mostra solo quelli di Beta
+    html = client.get(url + f"?committente={a.pk}&reparto={ver.pk}").content.decode()
+    assert "Verdi" in html and "Rossi" not in html and "Bianchi" not in html
+    html = client.get(url + f"?committente={b.pk}&reparto={sal.pk}").content.decode()  # reparto non di Beta
+    assert "Bianchi" in html
+    assert client.get(url + "?ordina=reparto").status_code == 200
