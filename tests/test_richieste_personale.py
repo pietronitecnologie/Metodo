@@ -264,6 +264,8 @@ def test_calendario_ferie_selettore_cliente(client, ufficio):
     b = Committente.objects.create(codice="BBB", nome="Beta")
     saldatura = Reparto.objects.create(codice="SAL", nome="Saldatura")
     verniciatura = Reparto.objects.create(codice="VER", nome="Verniciatura")
+    saldatura.committenti.add(a)
+    verniciatura.committenti.add(b)
     rossi = servizi.crea_dipendente(
         Lavoratore.objects.create(nome="Mario", cognome="Rossi", matricola="1", committente=a, reparto=saldatura)
     )
@@ -285,3 +287,22 @@ def test_calendario_ferie_selettore_cliente(client, ufficio):
     r = client.get(reverse("personale:ferie_excel"))
     righe = list(load_workbook(io.BytesIO(r.content))["Richieste"].iter_rows(values_only=True))
     assert len(righe) == 1  # solo l'intestazione: la richiesta è di un dipendente di Alfa
+
+
+def test_calendario_ferie_reparti_del_cliente_anche_vuoti(client, ufficio):
+    from metodo.committenti.models import Committente
+    from metodo.core.models import Reparto
+
+    a = Committente.objects.create(codice="AAA", nome="Alfa")
+    abb = Committente.objects.create(codice="ABB", nome="ABB")
+    cablaggio = Reparto.objects.create(codice="CAB", nome="Cablaggio ABB")
+    cablaggio.committenti.add(abb)
+    di_alfa = Reparto.objects.create(codice="ALF", nome="Reparto Alfa")
+    di_alfa.committenti.add(a)
+    client.force_login(ufficio)
+    sessione = client.session
+    sessione["committente"] = abb.pk
+    sessione.save()
+    html = client.get(reverse("personale:calendario_ferie")).content.decode()
+    assert "Cablaggio ABB" in html and "Reparto Alfa" not in html  # nessun dipendente, ma è del cliente
+    assert client.get(reverse("personale:calendario_ferie") + f"?reparto={cablaggio.pk}").status_code == 200

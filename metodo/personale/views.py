@@ -866,12 +866,22 @@ def _richieste_periodo(dal: dt.date, al: dt.date, stati: list[str], dipendenti: 
 def _cascata(request: HttpRequest, base: Any) -> dict[str, Any]:
     """Filtro per reparto su un elenco di dipendenti già limitato al cliente del selettore in alto.
 
-    I reparti proposti sono solo quelli dei dipendenti dell'ambito; un reparto che non c'entra viene ignorato."""
+    I reparti proposti sono quelli del cliente (anche senza dipendenti); un reparto che non c'entra viene ignorato."""
     from metodo.committenti import servizi as committenti
     from metodo.core.models import Reparto
 
     base = servizi.nel_perimetro(base, _ambito(request))
-    reparti = Reparto.objects.filter(pk__in=base.values("lavoratore__reparto")).order_by("nome")
+    # I reparti del cliente (configurati per lui o per tutti i clienti), anche se non hanno ancora dipendenti,
+    # più quelli dove lavora già qualche dipendente dell'ambito.
+    reparti = (
+        Reparto.objects.filter(
+            Q(attivo=True, committenti__in=_ambito(request))
+            | Q(attivo=True, committenti=None)
+            | Q(pk__in=base.values("lavoratore__reparto"))
+        )
+        .distinct()
+        .order_by("nome")
+    )
     reparto = request.GET.get("reparto", "")
     if not (reparto.isdigit() and reparti.filter(pk=int(reparto)).exists()):
         reparto = ""

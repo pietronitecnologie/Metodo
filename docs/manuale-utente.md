@@ -964,7 +964,8 @@ una riga per dipendente e una colonna per giorno.
   quelle approvate; un clic apre la richiesta.
 - In fondo, la riga **Assenti** conta i dipendenti assenti (approvati) per ogni giorno.
 - Filtri: stato (in attesa e/o approvate), reparto, dipendente, *solo chi ha richieste*. Il cliente è quello del
-  selettore in alto: i menu mostrano solo i suoi reparti e i suoi dipendenti (e il reparto restringe i
+  selettore in alto: i menu mostrano i suoi reparti (quelli assegnati a lui in Reparti, anche senza dipendenti,
+  e quelli per tutti i clienti) e i suoi dipendenti (e il reparto restringe i
   dipendenti). Anche l'esportazione e l'importazione in Excel seguono il cliente scelto.
 - Sotto il tabellone, **Da approvare in questo mese**: si approva o si respinge (con nota) senza uscire.
 - **Esporta Excel**: il foglio *Richieste* (una riga per richiesta) e il foglio *Tabellone*.

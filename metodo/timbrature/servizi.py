@@ -281,8 +281,6 @@ def salva_postazione(
     nome = (nome or "").strip()[:60]
     if not nome:
         raise OperazioneNonConsentita("Indica il nome della postazione.")
-    if Postazione.objects.filter(nome__iexact=nome).exclude(pk=p.pk).exists():
-        raise OperazioneNonConsentita(f"Esiste già una postazione «{nome}».")
     p.nome, p.attiva = nome, attiva
     if committente_id is not None:
         p.committente_id = committente_id
@@ -290,6 +288,9 @@ def salva_postazione(
         from metodo.committenti.models import predefinito_id
 
         p.committente_id = predefinito_id()
+    # Il nome è unico per cliente: ogni cliente può avere la sua «Ingresso».
+    if Postazione.objects.filter(committente_id=p.committente_id, nome__iexact=nome).exclude(pk=p.pk).exists():
+        raise OperazioneNonConsentita(f"Questo cliente ha già una postazione «{nome}».")
     p.reparto = _reparto_del(reparto_id, p.committente_id)
     if metodi is not None:
         p.usa_tastierino = metodi.get("tastierino", False)

@@ -196,3 +196,15 @@ def test_solo_le_aree_segnate_in_impianto_ora(client, db):
     assert f'data-reparto="{uff.pk}"' in html and "Senza area: <b>0</b>" in html
     # Il flag si vede e si cambia dalla lista dei reparti.
     assert "Area in «In impianto ora»" in client.get("/reparti/").content.decode()
+
+
+def test_stesso_nome_di_postazione_per_clienti_diversi(due, amministratore):
+    """«Ingresso» può esistere per ogni cliente; due «Ingresso» nello stesso cliente no."""
+    a = servizi.salva_postazione(amministratore, None, "Ingresso", None, True, None, "RAP", due["dmg"].pk)
+    b = servizi.salva_postazione(amministratore, None, "Ingresso", None, True, None, "RAP", due["abb"].pk)
+    assert a.pk != b.pk and a.committente_id != b.committente_id
+    with pytest.raises(OperazioneNonConsentita, match="ha già una postazione"):
+        servizi.salva_postazione(amministratore, None, "ingresso", None, True, None, "RAP", due["abb"].pk)
+    # Spostando una postazione su un cliente che ha già quel nome: rifiutato
+    with pytest.raises(OperazioneNonConsentita, match="ha già una postazione"):
+        servizi.salva_postazione(amministratore, a.pk, "Ingresso", None, True, None, "RAP", due["abb"].pk)

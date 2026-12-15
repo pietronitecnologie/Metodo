@@ -404,6 +404,8 @@ def test_dipendenti_selettore_cliente_e_reparto(client, hr):
     b = Committente.objects.create(codice="BBB", nome="Beta")
     sal = Reparto.objects.create(codice="SAL", nome="Saldatura")
     ver = Reparto.objects.create(codice="VER", nome="Verniciatura")
+    sal.committenti.add(a)
+    ver.committenti.add(a, b)
     for nome, matr, comm, rep in (("Rossi", "1", a, sal), ("Verdi", "2", a, ver), ("Bianchi", "3", b, ver)):
         servizi.crea_dipendente(
             Lavoratore.objects.create(nome="X", cognome=nome, matricola=matr, committente=comm, reparto=rep)

@@ -115,7 +115,7 @@ class ModalitaPostazione(models.TextChoices):
 
 
 class Postazione(ModelloTemporale):
-    nome = models.CharField("nome", max_length=60, unique=True)
+    nome = models.CharField("nome", max_length=60, help_text="Unico per cliente committente.")
     committente = models.ForeignKey(
         "committenti.Committente",
         on_delete=models.PROTECT,
@@ -168,6 +168,9 @@ class Postazione(ModelloTemporale):
         verbose_name = "postazione"
         verbose_name_plural = "postazioni"
         ordering = ["reparto__nome", "nome"]
+        constraints = [
+            models.UniqueConstraint(fields=["committente", "nome"], name="postazione_nome_unico_per_committente")
+        ]
 
     def __str__(self) -> str:
         return self.nome
