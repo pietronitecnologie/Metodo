@@ -1,8 +1,29 @@
 {% load metodo %}
-<div class="d-flex align-items-center gap-2 mb-1 small">
-  <span class="me-auto">{{ pagina.paginator.count }} ticket</span>
+<div class="d-flex flex-wrap align-items-center gap-2 mb-1 small">
+  <div class="btn-group btn-group-sm" role="group" aria-label="Visualizzazione">
+    {% if mensile %}<a class="btn btn-outline-secondary" href="?{{ url_elenco }}">Elenco</a><span class="btn btn-secondary active">Mese</span>
+    {% else %}<span class="btn btn-secondary active">Elenco</span><a class="btn btn-outline-secondary" href="?{{ url_mensile }}">Mese</a>{% endif %}
+  </div>
+  {% if mensile and mese %}
+  <a class="btn btn-sm btn-outline-secondary" href="?{{ url_precedente }}" title="Mese precedente" aria-label="Mese precedente">&lsaquo;</a>
+  <strong class="fs-6">{{ nome_mese }}</strong>
+  <a class="btn btn-sm btn-outline-secondary" href="?{{ url_successivo }}" title="Mese successivo" aria-label="Mese successivo">&rsaquo;</a>
+  <a class="btn btn-sm btn-link" href="?{{ url_corrente }}">Oggi</a>
+  {% endif %}
+  <span class="ms-auto">{{ pagina.paginator.count }} ticket</span>
   <a class="btn btn-sm btn-outline-secondary" href="?{{ request.GET.urlencode }}&formato=xlsx">Excel</a>
 </div>
+{% if mensile and mese %}
+<div class="table-responsive"><table class="table table-bordered bg-white dm-calendario-ticket mb-2">
+  <thead><tr class="small text-muted text-center"><th>Lun</th><th>Mar</th><th>Mer</th><th>Gio</th><th>Ven</th><th>Sab</th><th>Dom</th></tr></thead>
+  <tbody>{% for settimana in settimane %}<tr>{% for g in settimana %}
+    <td class="p-1 align-top {% if not g.nel_mese %}bg-light text-muted{% endif %}" style="width:14.28%;height:6.5rem">
+      <div class="d-flex small mb-1"><span class="{% if g.oggi %}badge text-bg-primary{% else %}fw-semibold{% endif %}">{{ g.data.day }}</span>{% if g.totale %}<span class="ms-auto text-muted">{{ g.totale }}</span>{% endif %}</div>
+      {% for t in g.ticket %}<a class="d-block text-truncate small text-decoration-none mb-1" href="{{ t.get_absolute_url }}" title="#{{ t.pk }} {{ t.titolo }} · {{ t.get_stato_display }}{% if t.ordine %} · {{ t.ordine.codice_breve }}{% endif %}"><span class="dm-ticket-stato dm-ticket-stato-{{ t.stato }}">#{{ t.pk }}</span> {{ t.titolo }}</a>{% endfor %}
+      {% if g.altri %}<a class="small" href="?{{ request.GET.urlencode }}&vista=&dal={{ g.data|date:'Y-m-d' }}&al={{ g.data|date:'Y-m-d' }}&mese=">+{{ g.altri }} altri</a>{% endif %}
+    </td>{% endfor %}</tr>{% endfor %}</tbody>
+</table></div>
+{% else %}
 <div class="table-responsive"><table class="table table-sm table-hover bg-white align-middle">
   <thead><tr><th>N°</th><th>Titolo</th><th>Ordine</th><th>Categoria</th><th>Priorità</th><th>Stato</th><th>Aperto</th><th>Assegnato a</th><th class="text-end">Ore</th></tr></thead>
   <tbody>{% for t in pagina %}<tr>
@@ -18,3 +39,4 @@
   </tr>{% empty %}<tr><td colspan="9" class="text-center text-muted py-4">{% if solo_non_chiusi and totale_visibili %}Nessun ticket da gestire: sono tutti chiusi. <a href="?stato=">Mostra tutti i {{ totale_visibili }} ticket</a>{% else %}Nessun ticket.{% endif %}</td></tr>{% endfor %}</tbody>
 </table></div>
 {% include "_paginazione_filtri.html" %}
+{% endif %}

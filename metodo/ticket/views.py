@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import calendar
+import datetime as dt
 import io
 
 from django.contrib import messages
@@ -7,6 +9,7 @@ from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from metodo.committenti import servizi as committenti
@@ -30,10 +33,54 @@ def _visibili(request: HttpRequest, qs=None):  # type: ignore[no-untyped-def]
     return qs.filter(committente__in=visibili)
 
 
+MESI = ["", "Gennaio", "Febbraio", "Marzo", "Aprile", "Maggio", "Giugno", "Luglio", "Agosto", "Settembre",
+        "Ottobre", "Novembre", "Dicembre"]  # fmt: skip
+PER_GIORNO = 5  # ticket mostrati in una casella del calendario; gli altri come «+N»
+
+
+def _con_mese(request: HttpRequest, mese: dt.date | None, **altri: str) -> str:
+    """La query string attuale con un altro mese (e altri parametri), senza pagina."""
+    q = request.GET.copy()
+    q.pop("pagina", None)
+    q["mese"] = f"{mese:%Y-%m}" if mese else ""
+    for k, v in altri.items():
+        q[k] = v
+    return q.urlencode()
+
+
+def _calendario(elenco: list[Ticket], mese: dt.date) -> list[list[dict]]:
+    """Settimane (lun-dom) del mese, con i ticket aperti in ciascun giorno."""
+    per_giorno: dict[dt.date, list[Ticket]] = {}
+    for t in sorted(elenco, key=lambda t: t.aperto_il):
+        per_giorno.setdefault(timezone.localdate(t.aperto_il), []).append(t)
+    oggi = timezone.localdate()
+    return [
+        [
+            {
+                "data": g,
+                "nel_mese": g.month == mese.month,
+                "oggi": g == oggi,
+                "ticket": per_giorno.get(g, [])[:PER_GIORNO],
+                "altri": max(0, len(per_giorno.get(g, [])) - PER_GIORNO),
+                "totale": len(per_giorno.get(g, [])),
+            }
+            for g in settimana
+        ]
+        for settimana in calendar.Calendar(firstweekday=0).monthdatescalendar(mese.year, mese.month)
+    ]
+
+
 @require_GET
 @richiede_permesso(F.TICKET_VEDERE, F.TICKET_GESTIRE)
 def lista(request: HttpRequest) -> HttpResponse:
-    form = FiltriTicketForm(request.GET or None)
+    mensile = request.GET.get("vista") == "mese"
+    if mensile and not request.GET.get("mese"):
+        dati = request.GET.copy()
+        dati["mese"] = f"{timezone.localdate():%Y-%m}"  # la vista mensile parte dal mese corrente
+        dati.setdefault("stato", "")
+        form = FiltriTicketForm(dati)
+    else:
+        form = FiltriTicketForm(request.GET or None)
     qs, solo_ritardo = form.filtra(_visibili(request), request.user)
     # Non chiusi: prima i più urgenti e i più vecchi; con gli altri filtri, i più recenti.
     aperti = (request.GET.get("stato") or "aperti") in ("aperti", "ritardo") or not request.GET
@@ -49,7 +96,22 @@ def lista(request: HttpRequest) -> HttpResponse:
         "solo_non_chiusi": aperti and not elenco,
         "totale_visibili": _visibili(request, Ticket.objects.all()).count() if aperti and not elenco else 0,
         "stat": servizi.statistiche(_visibili(request, Ticket.objects.all())),
+        "mensile": mensile,
     }
+    if mensile and form.is_valid() and (mese := form.cleaned_data["mese"]):
+        precedente = (mese - dt.timedelta(days=1)).replace(day=1)
+        successivo = (mese + dt.timedelta(days=32)).replace(day=1)
+        contesto |= {
+            "mese": mese,
+            "nome_mese": f"{MESI[mese.month]} {mese.year}",
+            "settimane": _calendario(list(elenco), mese),
+            "url_precedente": _con_mese(request, precedente),
+            "url_successivo": _con_mese(request, successivo),
+            "url_corrente": _con_mese(request, timezone.localdate().replace(day=1)),
+            "url_elenco": _con_mese(request, mese, vista=""),
+        }
+    elif not mensile:
+        contesto["url_mensile"] = _con_mese(request, None, vista="mese", stato=request.GET.get("stato", ""))
     template = "ticket/_tabella.html" if request.htmx else "ticket/lista.html"
     return render(request, template, contesto)
 

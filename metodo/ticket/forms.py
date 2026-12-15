@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import datetime as dt
+import re
 from typing import Any
 
 from django import forms
@@ -106,6 +108,18 @@ class FiltriTicketForm(forms.Form):
             ("liberi", "Non assegnati"),
         ],
     )
+    mese = forms.CharField(required=False, label="Mese di apertura", widget=forms.TextInput(attrs={"type": "month"}))
+    dal = forms.DateField(required=False, label="Aperti dal", widget=forms.DateInput(attrs={"type": "date"}))
+    al = forms.DateField(required=False, label="Aperti al", widget=forms.DateInput(attrs={"type": "date"}))
+    vista = forms.ChoiceField(required=False, choices=[("", "Elenco"), ("mese", "Mese")], widget=forms.HiddenInput)
+
+    def clean_mese(self) -> dt.date | None:
+        valore = (self.cleaned_data.get("mese") or "").strip()
+        if not valore:
+            return None
+        if not re.fullmatch(r"\d{4}-\d{2}", valore) or not 1 <= int(valore[5:]) <= 12:
+            raise forms.ValidationError("Mese non valido (AAAA-MM).")
+        return dt.date(int(valore[:4]), int(valore[5:]), 1)
 
     def __init__(self, *args: Any, **kw: Any) -> None:
         super().__init__(*args, **kw)
@@ -141,4 +155,10 @@ class FiltriTicketForm(forms.Form):
                 qs = qs.filter(aperto_da=utente)
             case "liberi":
                 qs = qs.filter(assegnato_a__isnull=True)
+        if mese := d.get("mese"):
+            qs = qs.filter(aperto_il__date__year=mese.year, aperto_il__date__month=mese.month)
+        if d.get("dal"):
+            qs = qs.filter(aperto_il__date__gte=d["dal"])
+        if d.get("al"):
+            qs = qs.filter(aperto_il__date__lte=d["al"])
         return qs, stato == "ritardo"

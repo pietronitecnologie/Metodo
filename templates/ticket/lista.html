@@ -19,7 +19,8 @@
   {% for nome, n, media in stat.per_categoria %}<span class="me-2"><strong>{{ nome }}</strong> {{ media }} ({{ n }})</span>{% endfor %}</div>{% endif %}
 <form class="card card-body mb-3 py-2" method="get" hx-get="{% url 'ticket:lista' %}" hx-target="#tabella-ticket" hx-push-url="true" hx-trigger="change, submit">
   <div class="row g-2 align-items-end">
-    {% for campo in form %}<div class="col-6 col-md-2"><label class="form-label small mb-0" for="{{ campo.id_for_label }}">{{ campo.label }}</label>{{ campo }}</div>{% endfor %}
+    {% for campo in form.hidden_fields %}{{ campo }}{% endfor %}
+    {% for campo in form.visible_fields %}<div class="col-6 col-md-2"><label class="form-label small mb-0" for="{{ campo.id_for_label }}">{{ campo.label }}</label>{{ campo }}{% for e in campo.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</div>{% endfor %}
   </div>
   <div class="d-flex align-items-center gap-2 mt-2">
     <button class="btn btn-sm btn-primary px-3">Cerca</button>
