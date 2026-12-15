@@ -1,0 +1,162 @@
+from __future__ import annotations
+
+from typing import Any
+
+from django import forms
+
+from metodo.timbrature.models import Lavoratore
+
+from .models import CategoriaDocumento, Dipendente, EventoCalendario, Scadenza, TipoScadenza
+
+
+def _stile(form: forms.BaseForm) -> None:
+    for campo in form.fields.values():
+        w = campo.widget
+        if isinstance(w, forms.CheckboxInput):
+            w.attrs.setdefault("class", "form-check-input")
+        elif isinstance(w, forms.Select | forms.SelectMultiple):
+            w.attrs.setdefault("class", "form-select form-select-sm")
+        else:
+            w.attrs.setdefault("class", "form-control form-control-sm")
+
+
+DATA = forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")
+ORA = forms.TimeInput(attrs={"type": "time"}, format="%H:%M")
+
+
+class DipendenteForm(forms.ModelForm):
+    class Meta:
+        model = Dipendente
+        fields = [
+            "codice_fiscale",
+            "data_nascita",
+            "luogo_nascita",
+            "indirizzo",
+            "cap",
+            "citta",
+            "provincia",
+            "telefono",
+            "email",
+            "iban",
+            "mansione",
+            "livello",
+            "ccnl",
+            "tipo_contratto",
+            "data_assunzione",
+            "scadenza_contratto",
+            "data_cessazione",
+            "note_interne",
+            "attivo",
+        ]
+        widgets = {
+            "data_nascita": DATA,
+            "data_assunzione": DATA,
+            "scadenza_contratto": DATA,
+            "data_cessazione": DATA,
+            "note_interne": forms.Textarea(attrs={"rows": 3}),
+        }
+
+    def __init__(self, *args: Any, **kw: Any) -> None:
+        super().__init__(*args, **kw)
+        _stile(self)
+
+    def clean_codice_fiscale(self) -> str:
+        return (self.cleaned_data.get("codice_fiscale") or "").strip().upper()
+
+    def clean_provincia(self) -> str:
+        return (self.cleaned_data.get("provincia") or "").strip().upper()
+
+    def clean_iban(self) -> str:
+        return (self.cleaned_data.get("iban") or "").replace(" ", "").upper()
+
+
+class NuovoDipendenteForm(forms.Form):
+    """Un lavoratore esistente diventa dipendente, oppure si crea il lavoratore insieme al dipendente."""
+
+    lavoratore = forms.ModelChoiceField(
+        queryset=Lavoratore.objects.none(), required=False, label="Lavoratore esistente", empty_label="— nuovo —"
+    )
+    nome = forms.CharField(max_length=60, required=False)
+    cognome = forms.CharField(max_length=60, required=False)
+    matricola = forms.CharField(max_length=30, required=False)
+
+    def __init__(self, *args: Any, **kw: Any) -> None:
+        super().__init__(*args, **kw)
+        self.fields["lavoratore"].queryset = Lavoratore.objects.filter(dipendente__isnull=True).order_by(
+            "cognome", "nome"
+        )
+        self.fields["lavoratore"].label_from_instance = lambda lav: f"{lav.cognome} {lav.nome} – matr. {lav.matricola}"
+        _stile(self)
+
+    def clean(self) -> dict[str, Any]:
+        d = super().clean()
+        if not d.get("lavoratore"):
+            for campo in ("nome", "cognome", "matricola"):
+                if not (d.get(campo) or "").strip():
+                    self.add_error(campo, "Obbligatorio per un nuovo lavoratore.")
+        return d
+
+
+class CaricaDocumentoForm(forms.Form):
+    categoria = forms.ModelChoiceField(queryset=CategoriaDocumento.objects.all(), empty_label=None)
+    periodo = forms.CharField(
+        required=False, label="Mese di riferimento", widget=forms.TextInput(attrs={"type": "month"})
+    )
+    titolo = forms.CharField(max_length=150, required=False, help_text="Vuoto: categoria e mese.")
+    file = forms.FileField()
+
+    def __init__(self, *args: Any, **kw: Any) -> None:
+        super().__init__(*args, **kw)
+        _stile(self)
+
+    def clean_periodo(self):  # type: ignore[no-untyped-def]
+        import datetime as dt
+
+        v = (self.cleaned_data.get("periodo") or "").strip()
+        if not v:
+            return None
+        try:
+            return dt.date(int(v[:4]), int(v[5:7]), 1)
+        except (ValueError, IndexError):
+            raise forms.ValidationError("Mese non valido (AAAA-MM).") from None
+
+
+class ScadenzaForm(forms.ModelForm):
+    class Meta:
+        model = Scadenza
+        fields = ["tipo", "descrizione", "data_svolgimento", "data_scadenza", "documento", "note"]
+        widgets = {"data_svolgimento": DATA, "data_scadenza": DATA}
+
+    def __init__(self, *args: Any, dipendente: Dipendente | None = None, **kw: Any) -> None:
+        super().__init__(*args, **kw)
+        self.fields["tipo"].queryset = TipoScadenza.objects.all()
+        self.fields["tipo"].empty_label = None
+        documenti = dipendente.documenti.filter(ritirato_il=None) if dipendente else self.fields["documento"].queryset
+        self.fields["documento"].queryset = documenti.select_related("categoria")
+        self.fields["documento"].required = False
+        _stile(self)
+
+
+class EventoForm(forms.ModelForm):
+    class Meta:
+        model = EventoCalendario
+        fields = ["titolo", "tipo", "data", "data_fine", "ora_inizio", "ora_fine", "dipendenti", "descrizione"]
+        widgets = {
+            "data": DATA,
+            "data_fine": DATA,
+            "ora_inizio": ORA,
+            "ora_fine": ORA,
+            "descrizione": forms.Textarea(attrs={"rows": 3}),
+            "dipendenti": forms.SelectMultiple(attrs={"size": 6}),
+        }
+
+    def __init__(self, *args: Any, **kw: Any) -> None:
+        super().__init__(*args, **kw)
+        self.fields["dipendenti"].queryset = Dipendente.objects.filter(attivo=True).select_related("lavoratore")
+        _stile(self)
+
+    def clean(self) -> dict[str, Any]:
+        d = super().clean()
+        if d.get("data") and d.get("data_fine") and d["data_fine"] < d["data"]:
+            self.add_error("data_fine", "La fine è prima dell'inizio.")
+        return d

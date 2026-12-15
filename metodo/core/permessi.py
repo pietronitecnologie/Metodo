@@ -10,7 +10,7 @@
   o come Fornitore nelle note, e nasconde le note interne.
 - Superuser: ha tutti i permessi, TRANNE le eventuali funzioni RISERVATE (``riservata=True``): quelle
   valgono solo se assegnate esplicitamente all'utente, e non arrivano agli amministratori completi né con il
-  profilo "Amministratore". Oggi non ce ne sono (la sezione Gestionale è stata eliminata).
+  profilo "Amministratore". Sono quelle delle Risorse umane.
 
 Nel codice: ``@richiede_permesso(F.ORDINI_VEDERE)`` sulle viste, ``ha_permesso(utente, F.X)``
 nei servizi, ``{% if perms.core.ordini_prezzi %}`` nei template.
@@ -41,6 +41,7 @@ class Sezione(StrEnum):
     UTENTI = "Utenti e permessi"
     TIMBRATURE = "Timbrature"
     TRACCIATURA = "Tracciatura"
+    RISORSE_UMANE = "Risorse umane"
 
 
 @dataclass(frozen=True)
@@ -111,6 +112,10 @@ class F:
     TIMBRATURE_VEDERE = "timbrature_vedere"
     TIMBRATURE_GESTIRE = "timbrature_gestire"
     TIMBRATURE_COSTI = "timbrature_costi"
+    # Risorse umane: funzioni RISERVATE, nessuno le ha di default (nemmeno superuser e Amministratore).
+    PERSONALE_GESTIRE = "personale_gestire"
+    PERSONALE_CALENDARIO = "personale_calendario"
+    PERSONALE_TRACCE = "personale_tracce"
 
 
 FUNZIONI: list[Funzione] = [
@@ -267,6 +272,28 @@ FUNZIONI: list[Funzione] = [
         Sezione.UTENTI,
         "Assegnare permessi e profili",
         "Si possono assegnare solo i permessi che si hanno già.",
+    ),
+    Funzione(
+        F.PERSONALE_GESTIRE,
+        Sezione.RISORSE_UMANE,
+        "Gestire dipendenti, documenti e scadenze",
+        "Anagrafica, cedolini e comunicazioni, scadenzario, password del portale dipendenti. Riservata: va "
+        "assegnata a mano, non arriva con i profili né al superuser.",
+        riservata=True,
+    ),
+    Funzione(
+        F.PERSONALE_CALENDARIO,
+        Sezione.RISORSE_UMANE,
+        "Calendario amministrativo",
+        "Eventi del personale e scadenze in vista mensile. Riservata.",
+        riservata=True,
+    ),
+    Funzione(
+        F.PERSONALE_TRACCE,
+        Sezione.RISORSE_UMANE,
+        "Tracce di lettura dei documenti",
+        "Chi ha aperto o scaricato ogni documento e quando, con l'export. Riservata.",
+        riservata=True,
     ),
 ]
 

@@ -1,0 +1,10 @@
+<div class="table-responsive"><table class="table table-sm mb-0 align-middle small">
+  <thead><tr><th>Scadenza</th><th class="text-end">Giorni</th><th>Dipendente</th><th>Tipo</th><th>Descrizione</th></tr></thead>
+  <tbody>{% for v in voci %}<tr>
+    <td class="text-nowrap"><span class="badge {% if v.stato == 'scaduta' %}text-bg-danger{% elif v.stato == 'preavviso' %}text-bg-warning{% else %}text-bg-light border{% endif %}">{{ v.data|date:"d/m/Y" }}</span></td>
+    <td class="text-end {% if v.giorni < 0 %}text-danger fw-semibold{% endif %}">{{ v.giorni }}</td>
+    <td class="text-nowrap"><a href="{{ v.dipendente.get_absolute_url }}?scheda=scadenze">{{ v.dipendente.lavoratore }}</a> <span class="text-muted">{{ v.dipendente.matricola }}</span></td>
+    <td>{% if v.scadenza %}<a href="{% url 'personale:scadenza' v.scadenza.pk %}">{{ v.tipo }}</a>{% else %}{{ v.tipo }}{% endif %}</td>
+    <td class="text-muted">{{ v.descrizione }}</td></tr>
+  {% empty %}<tr><td colspan="5" class="text-muted text-center py-3">Nessuna scadenza.</td></tr>{% endfor %}</tbody>
+</table></div>

@@ -27,7 +27,11 @@ def test_profili(db):
     assert is_cliente(u) and ha_permesso(u, F.ORDINI_VEDERE) and not ha_permesso(u, F.CONSEGNA)
     # "tutte" le funzioni, tranne le eventuali riservate
     assert codici_profilo("Amministratore") == {f.codice for f in FUNZIONI if not f.riservata}
-    assert {f.codice for f in FUNZIONI if f.riservata} <= codici_profilo("Amministrazione")
+    # Le riservate (Risorse umane) non arrivano con nessun profilo: si assegnano a mano.
+    riservate = {f.codice for f in FUNZIONI if f.riservata}
+    assert riservate == {F.PERSONALE_GESTIRE, F.PERSONALE_CALENDARIO, F.PERSONALE_TRACCE}
+    assert not any(riservate & codici_profilo(nome) for nome in ("Operatore", "Caporeparto", "Amministratore"))
+    assert not any(riservate & codici_profilo(nome) for nome in ("Amministrazione", "Cliente"))
 
 
 def test_utente_disattivo_non_ha_permessi(db):

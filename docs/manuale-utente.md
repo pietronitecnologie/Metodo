@@ -867,6 +867,78 @@ lavoratori senza costo orario. **Excel** scarica i dati.
 > Le timbrature sono dati personali: prima di usarle informa i lavoratori (informativa privacy) e verifica gli
 > eventuali accordi richiesti per il controllo delle presenze.
 
+## Risorse umane
+
+Il modulo **Risorse umane** raccoglie per ogni dipendente anagrafica, documenti (cedolini, CU, comunicazioni,
+contratti, attestati), scadenze (visite mediche, corsi, contratti, permessi di soggiorno) e un calendario
+amministrativo. I dipendenti consultano i propri documenti dal **portale del dipendente**.
+
+**I permessi di questo modulo non sono dati a nessuno, nemmeno agli amministratori**: vanno assegnati a mano
+in **Utenti e permessi**, sezione *Risorse umane*:
+
+- *Gestire il personale*: dipendenti, documenti, scadenze, tabelle.
+- *Calendario amministrativo*: eventi del calendario.
+- *Tracce di lettura*: chi ha visto o scaricato cosa, con esportazione in Excel.
+
+### Dipendenti
+
+**Risorse umane → Dipendenti**. Un dipendente è sempre un **lavoratore** delle Timbrature (stessa matricola);
+non tutti i lavoratori devono essere dipendenti.
+
+- **Nuovo dipendente**: da un lavoratore esistente oppure creando insieme lavoratore e dipendente (nome,
+  cognome, matricola). **Importa dai lavoratori** crea in un colpo i dipendenti di tutti i lavoratori attivi con matricola.
+- La scheda del dipendente ha tre schede: **Anagrafica** (dati personali e dati aziendali), **Documenti**,
+  **Scadenze**.
+- **Password del portale**: dalla scheda *Anagrafica* si genera una **password temporanea** da consegnare al
+  dipendente; al primo accesso dovrà cambiarla. Togliendo *Attivo* il dipendente non può più entrare.
+
+### Documenti
+
+- **Carica** dalla scheda del dipendente, oppure **Risorse umane → Carica** per un caricamento massivo: si
+  scelgono più file o uno **ZIP**; ogni file viene abbinato al dipendente dalla **matricola** contenuta nel nome
+  (es. `cedolino_0042_2026-11.pdf`). Prima di salvare si vede l'anteprima degli abbinamenti.
+- I file sono **cifrati** sul server e si scaricano solo da Metodo.
+- Le **categorie** (Tabelle) decidono quali documenti vede il dipendente: di base solo *Cedolino*, *CU* e
+  *Comunicazione*. Il dipendente **non può modificare** né caricare documenti.
+- Quando il dipendente apre o scarica un documento, questo viene segnato **letto** e si registra una
+  **traccia** (data, ora, indirizzo IP, impronta del file). **Risorse umane → Tracce di lettura** le mostra e le
+  esporta in Excel.
+- **Ritira** toglie un documento caricato per errore: il dipendente non lo vede più, la traccia resta.
+- L'avviso via email al dipendente per ogni nuovo documento è **disattivato** di default (Configurazione →
+  Risorse umane).
+
+### Scadenze
+
+**Risorse umane → Scadenze** elenca visite mediche, corsi, abilitazioni e la fine dei contratti a termine, con
+lo stato **scaduta / in preavviso / in regola**. Il preavviso dipende dal tipo di scadenza (Tabelle).
+
+- Le scadenze si inseriscono dalla scheda del dipendente (tab *Scadenze*).
+- **Rinnova** registra la nuova data e conserva la storia della precedente.
+- La **dashboard** mostra il riquadro *Scadenze del personale* a chi ha il permesso di gestire il personale.
+- Ogni mattina (giorni feriali) il lavoro *Scadenze del personale* invia il riepilogo ai destinatari indicati
+  in Configurazione → Risorse umane.
+
+### Calendario amministrativo
+
+**Risorse umane → Calendario**: vista mensile con gli **eventi** inseriti dall'amministrazione (riunioni,
+chiusure, formazione…), eventualmente legati a uno o più dipendenti, e le **scadenze** del personale (queste
+solo per chi gestisce il personale; si possono nascondere).
+
+### Tabelle
+
+**Risorse umane → Tabelle**: categorie di documento (visibili o no al dipendente) e tipi di scadenza con i
+giorni di preavviso.
+
+### Portale del dipendente
+
+Il dipendente entra da **/personale/** con **matricola e password**. Vede solo:
+
+- i propri documenti visibili (cedolini, CU, comunicazioni), da aprire o scaricare;
+- i propri **dati personali** (non quelli aziendali), in sola lettura;
+- il cambio password.
+
+Dopo 5 tentativi sbagliati l'accesso si blocca per 15 minuti; dopo 30 minuti di inattività si esce da soli.
+
 ## Amministrazione
 
 ### Configurazione

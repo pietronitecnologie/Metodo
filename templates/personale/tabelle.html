@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block titolo %}Categorie e tipi di scadenza{% endblock %}
+{% block contenuto %}
+<h1 class="h4 mb-2">Categorie dei documenti e tipi di scadenza</h1>
+{% include "personale/_schede.html" with attiva="tabelle" %}
+<div class="row g-3">
+  <div class="col-lg-6"><div class="card"><div class="card-header"><strong>Categorie dei documenti</strong></div>
+    <table class="table table-sm mb-0 small"><thead><tr><th>Nome</th><th>Visibile al dipendente</th><th>Con mese</th></tr></thead><tbody>
+    {% for c in categorie %}<tr><td>{{ c }}</td><td>{% if c.visibile_dipendente %}sì{% else %}no{% endif %}</td><td>{% if c.con_periodo %}sì{% else %}no{% endif %}</td></tr>{% endfor %}</tbody></table>
+    <form method="post" class="card-body border-top d-flex flex-wrap gap-2 align-items-center">{% csrf_token %}<input type="hidden" name="azione" value="categoria">
+      <input class="form-control form-control-sm" style="width:14rem" name="nome" placeholder="Nome (nuova o esistente)" required maxlength="60">
+      <label class="small"><input type="checkbox" name="visibile" value="1"> visibile al dipendente</label>
+      <label class="small"><input type="checkbox" name="con_periodo" value="1"> con mese</label>
+      <button class="btn btn-sm btn-primary">Salva</button></form></div></div>
+  <div class="col-lg-6"><div class="card"><div class="card-header"><strong>Tipi di scadenza</strong></div>
+    <table class="table table-sm mb-0 small"><thead><tr><th>Nome</th><th class="text-end">Preavviso (giorni)</th></tr></thead><tbody>
+    {% for t in tipi %}<tr><td>{{ t }}</td><td class="text-end">{{ t.giorni_preavviso }}</td></tr>{% endfor %}
+    <tr class="text-muted"><td>Contratto (dall'anagrafica)</td><td class="text-end">60</td></tr></tbody></table>
+    <form method="post" class="card-body border-top d-flex flex-wrap gap-2 align-items-center">{% csrf_token %}<input type="hidden" name="azione" value="tipo">
+      <input class="form-control form-control-sm" style="width:14rem" name="nome" placeholder="Nome (nuovo o esistente)" required maxlength="60">
+      <input class="form-control form-control-sm" style="width:6rem" name="giorni" type="number" min="0" value="30" title="Giorni di preavviso">
+      <button class="btn btn-sm btn-primary">Salva</button></form></div></div>
+</div>
+{% endblock %}

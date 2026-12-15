@@ -1,0 +1,10 @@
+<ul class="nav nav-pills nav-sm small mb-3 flex-wrap gap-1">
+  {% if ru_gestire %}<li class="nav-item"><a class="nav-link py-1 {% if attiva == 'pagina' %}active{% endif %}" href="{% url 'personale:pagina' %}">Cruscotto</a></li>
+  <li class="nav-item"><a class="nav-link py-1 {% if attiva == 'dipendenti' %}active{% endif %}" href="{% url 'personale:dipendenti' %}">Dipendenti</a></li>
+  <li class="nav-item"><a class="nav-link py-1 {% if attiva == 'documenti' %}active{% endif %}" href="{% url 'personale:documenti' %}">Documenti</a></li>
+  <li class="nav-item"><a class="nav-link py-1 {% if attiva == 'carica' %}active{% endif %}" href="{% url 'personale:carica' %}">Carica cedolini</a></li>
+  <li class="nav-item"><a class="nav-link py-1 {% if attiva == 'scadenze' %}active{% endif %}" href="{% url 'personale:scadenze' %}">Scadenzario</a></li>{% endif %}
+  {% if ru_calendario %}<li class="nav-item"><a class="nav-link py-1 {% if attiva == 'calendario' %}active{% endif %}" href="{% url 'personale:calendario' %}">Calendario</a></li>{% endif %}
+  {% if ru_tracce %}<li class="nav-item"><a class="nav-link py-1 {% if attiva == 'tracce' %}active{% endif %}" href="{% url 'personale:tracce' %}">Tracce di lettura</a></li>{% endif %}
+  {% if ru_gestire %}<li class="nav-item"><a class="nav-link py-1 {% if attiva == 'tabelle' %}active{% endif %}" href="{% url 'personale:tabelle' %}">Categorie e tipi</a></li>{% endif %}
+</ul>

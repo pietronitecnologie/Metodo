@@ -1,0 +1,9 @@
+{% autoescape off %}Gentile {{ dipendente.nome }} {{ dipendente.cognome }},
+
+nel portale del personale è disponibile un nuovo documento: {{ documento.titolo }}.
+
+Per leggerlo accedi con la tua matricola e la tua password:
+{{ url }}
+
+Questa email non contiene il documento: lo trovi solo nel portale.
+{% endautoescape %}

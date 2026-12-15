@@ -1,0 +1,17 @@
+{% extends "personale/portale/base.html" %}
+{% block titolo %}Accedi{% endblock %}
+{% block contenuto %}
+<div class="card mx-auto" style="max-width:24rem"><div class="card-body">
+  <h1 class="h5 mb-1">Accedi</h1>
+  <p class="small text-muted">Con la tua matricola e la password ricevuta dall'amministrazione.</p>
+  {% if errore %}<div class="alert alert-danger py-2 small">{{ errore }}</div>{% endif %}
+  <form method="post" autocomplete="on">{% csrf_token %}
+    <label class="form-label small mb-0" for="matricola">Matricola</label>
+    <input class="form-control mb-2" id="matricola" name="matricola" value="{{ request.POST.matricola|default:'' }}" required autofocus autocomplete="username" inputmode="text">
+    <label class="form-label small mb-0" for="password">Password</label>
+    <input class="form-control mb-3" id="password" name="password" type="password" required autocomplete="current-password">
+    <button class="btn btn-primary w-100">Accedi</button>
+  </form>
+  <p class="small text-muted mt-3 mb-0">Password dimenticata? Chiedi all'amministrazione del personale una nuova password.</p>
+</div></div>
+{% endblock %}

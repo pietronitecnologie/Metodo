@@ -20,6 +20,7 @@ LAVORI: list[tuple[str, str, tuple[Any, ...]]] = [
     ("Lettura casella ticket", "metodo.ticket.tasks.leggi_casella_ticket", ("intervallo", 5)),
     ("Ritenta email in coda", "metodo.comunicazioni.tasks.ritenta_email_in_coda", ("intervallo", 5)),
     ("Report pianificazione", "metodo.pianificazione.tasks.invia_report_pianificazione", ("orario", "0", "6", "1-5")),
+    ("Scadenze del personale", "metodo.personale.tasks.invia_scadenze", ("orario", "40", "6", "1-5")),
     ("Pulizia del registro", "metodo.registro.tasks.pulisci_registro", ("orario", "17", "3", "*")),
 ]
 # Lavori di versioni precedenti, da togliere se ancora presenti.

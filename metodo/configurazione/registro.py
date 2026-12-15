@@ -78,6 +78,7 @@ class Gruppo(StrEnum):
     MAGAZZINO = "Magazzino"
     TICKET = "Ticket"
     TICKET_CASELLA = "Ticket da email (casella IMAP)"
+    PERSONALE = "Risorse umane"
 
 
 @dataclass(frozen=True)
@@ -566,6 +567,43 @@ PARAMETRI: tuple[Parametro, ...] = (
         "Dimensione massima di un allegato (MB)",
         "Gli allegati più grandi non vengono salvati (il ticket si apre comunque, con una nota).",
         default=15,
+        minimo=1,
+    ),
+    # --- Risorse umane ------------------------------------------------------------------
+    Parametro(
+        "personale.avvisa_nuovi_documenti",
+        Tipo.BOOLEANO,
+        Gruppo.PERSONALE,
+        "Avvisa il dipendente dei nuovi documenti",
+        "Un'email all'indirizzo personale del dipendente quando c'è un nuovo cedolino o comunicazione da leggere "
+        "nel portale (senza allegato).",
+        default=False,
+    ),
+    Parametro(
+        "personale.scadenze_destinatari",
+        Tipo.LISTA_EMAIL,
+        Gruppo.PERSONALE,
+        "Riepilogo giornaliero delle scadenze",
+        "Ogni mattina questi indirizzi ricevono le scadenze del personale superate o entro il preavviso. "
+        "Vuoto = nessuna email.",
+    ),
+    Parametro(
+        "personale.conservazione_anni",
+        Tipo.INTERO,
+        Gruppo.PERSONALE,
+        "Conservazione dei documenti (anni)",
+        "Per quanto si conservano documenti e tracce di lettura. Non si cancella nulla in automatico: indica "
+        "da quando un documento si può eliminare.",
+        default=10,
+        minimo=1,
+    ),
+    Parametro(
+        "personale.dimensione_massima_mb",
+        Tipo.INTERO,
+        Gruppo.PERSONALE,
+        "Dimensione massima di un documento (MB)",
+        "I file più grandi vengono rifiutati.",
+        default=20,
         minimo=1,
     ),
     # --- Comunicazioni ------------------------------------------------------------------

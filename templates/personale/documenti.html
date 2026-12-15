@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block titolo %}Documenti del personale{% endblock %}
+{% block contenuto %}
+<div class="d-flex flex-wrap align-items-center gap-2 mb-2"><h1 class="h4 me-auto mb-0">Documenti del personale</h1><a class="btn btn-sm btn-primary" href="{% url 'personale:carica' %}">Carica cedolini</a></div>
+{% include "personale/_schede.html" with attiva="documenti" %}
+<form class="d-flex flex-wrap gap-1 mb-2" method="get">
+  <input class="form-control form-control-sm" style="width:14rem" name="q" value="{{ f.q }}" placeholder="Titolo, matricola, cognome">
+  <select class="form-select form-select-sm w-auto" name="categoria"><option value="">Categoria</option>{% for c in categorie %}<option value="{{ c.pk }}" {% if f.categoria == c.pk|stringformat:'s' %}selected{% endif %}>{{ c }}</option>{% endfor %}</select>
+  <input class="form-control form-control-sm" style="width:9.5rem" type="month" name="periodo" value="{{ f.periodo }}" title="Mese di riferimento">
+  <select class="form-select form-select-sm w-auto" name="letti"><option value="">Letti e non</option><option value="no" {% if f.letti == 'no' %}selected{% endif %}>Non letti</option><option value="si" {% if f.letti == 'si' %}selected{% endif %}>Letti</option></select>
+  <button class="btn btn-sm btn-outline-primary">Filtra</button></form>
+<div class="table-responsive"><table data-dm-url="{{ request.get_full_path }}" class="table table-sm bg-white align-middle small">
+  <thead><tr><th data-dm-campo="dipendente">Dipendente</th><th data-dm-campo="titolo">Documento</th><th data-dm-campo="categoria">Categoria</th><th data-dm-campo="periodo">Mese</th><th data-dm-campo="caricato">Caricato il</th><th data-dm-campo="letto">Letto il</th></tr></thead>
+  <tbody>{% for d in pagina %}<tr><td class="text-nowrap"><a href="{{ d.dipendente.get_absolute_url }}?scheda=documenti">{{ d.dipendente.lavoratore }}</a> <span class="text-muted">{{ d.dipendente.matricola }}</span></td>
+    <td><a href="{% url 'personale:documento' d.pk %}" target="_blank" rel="noopener">{{ d.titolo }}</a></td><td>{{ d.categoria }}</td><td>{{ d.periodo|date:"m/Y" }}</td><td>{{ d.caricato_il|date:"d/m/Y H:i" }}</td>
+    <td>{% if not d.categoria.visibile_dipendente %}<span class="text-muted">interno</span>{% elif d.letto_il %}<span class="badge text-bg-success">{{ d.letto_il|date:"d/m/Y H:i" }}</span>{% else %}<span class="badge text-bg-secondary">da leggere</span>{% endif %}</td></tr>
+  {% empty %}<tr><td colspan="6" class="text-muted text-center py-3">Nessun documento.</td></tr>{% endfor %}</tbody></table></div>
+{% include "_paginazione_filtri.html" %}
+{% endblock %}

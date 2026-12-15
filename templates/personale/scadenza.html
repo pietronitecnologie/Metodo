@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block titolo %}Scadenza{% endblock %}
+{% block contenuto %}
+<h1 class="h4">{{ s.tipo }} – <a href="{{ s.dipendente.get_absolute_url }}?scheda=scadenze">{{ s.dipendente.lavoratore }}</a></h1>
+{% if s.rinnovata_da_id %}<div class="alert alert-info py-2 small">Questa scadenza è stata rinnovata: <a href="{% url 'personale:scadenza' s.rinnovata_da_id %}">vedi la nuova</a>.</div>{% endif %}
+<div class="row g-3">
+  <div class="col-lg-6"><form method="post" class="card card-body">{% csrf_token %}<input type="hidden" name="azione" value="salva">
+    <strong class="small mb-2">Modifica</strong>
+    {% for campo in form %}<div class="mb-2"><label class="form-label small mb-0" for="{{ campo.id_for_label }}">{{ campo.label }}</label>{{ campo }}{% for e in campo.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</div>{% endfor %}
+    <div class="d-flex gap-2"><button class="btn btn-primary btn-sm">Salva</button>
+      <button class="btn btn-outline-danger btn-sm ms-auto" name="azione" value="elimina" formnovalidate onclick="return confirm('Eliminare la scadenza?')">Elimina</button></div>
+  </form></div>
+  {% if not s.rinnovata_da_id %}<div class="col-lg-6"><form method="post" class="card card-body">{% csrf_token %}<input type="hidden" name="azione" value="rinnova">
+    <strong class="small mb-1">Registra il rinnovo</strong><p class="small text-muted mb-2">Es. visita fatta o corso ripetuto: la nuova scadenza sostituisce questa nello scadenzario.</p>
+    {% for campo in rinnovo %}<div class="mb-2"><label class="form-label small mb-0" for="{{ campo.id_for_label }}">{{ campo.label }}</label>{{ campo }}{% for e in campo.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</div>{% endfor %}
+    <button class="btn btn-success btn-sm">Rinnova</button>
+  </form></div>{% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,26 @@
+{% load static %}<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>{% block titolo %}Portale del personale{% endblock %} · {{ nome_fornitore }}</title>
+  <link rel="icon" href="{% static 'img/favicon.ico' %}" sizes="any">
+  <link rel="stylesheet" href="{% static 'vendor/bootstrap.min.css' %}">
+  <link rel="stylesheet" href="{% static 'metodo.css' %}">
+</head>
+<body class="dm-pubblica bg-body-tertiary">
+<nav class="navbar bg-body border-bottom mb-3"><div class="container" style="max-width:52rem">
+  <span class="navbar-brand fs-6 fw-semibold">{% if logo_azienda %}<img src="{% url 'configurazione:logo' %}?v={{ logo_azienda }}" alt="" style="height:24px" class="me-2">{% endif %}Portale del personale</span>
+  {% if d %}<div class="d-flex align-items-center gap-2 small">
+    <a class="link-secondary" href="{% url 'portale:home' %}">Documenti</a>
+    <a class="link-secondary" href="{% url 'portale:dati' %}">I miei dati</a>
+    <a class="link-secondary" href="{% url 'portale:password' %}">Password</a>
+    <form method="post" action="{% url 'portale:esci' %}" class="m-0">{% csrf_token %}<button class="btn btn-sm btn-outline-secondary">Esci</button></form></div>{% endif %}
+</div></nav>
+<main class="container pb-4" style="max-width:52rem">
+  {% for m in messages %}<div class="alert alert-{% if m.tags == 'error' %}danger{% else %}{{ m.tags|default:'info' }}{% endif %} py-2 small">{{ m }}</div>{% endfor %}
+  {% block contenuto %}{% endblock %}
+</main>
+</body>
+</html>

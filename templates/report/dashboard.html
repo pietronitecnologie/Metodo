@@ -33,6 +33,10 @@
   <div class="col-lg-3"><div class="card h-100"><div class="card-header"><strong>Prossime scadenze</strong></div><ul class="list-group list-group-flush small">
     {% for o in prossime %}<li class="list-group-item d-flex"><a class="me-auto" href="{{ o.get_absolute_url }}">{{ o.codice_breve }}</a><span>{{ o.data_scadenza|date:"d/m" }}</span></li>{% empty %}<li class="list-group-item text-muted">Nessuna.</li>{% endfor %}</ul></div></div>
 </div>
+{% if scadenze_personale %}{% with sp=scadenze_personale %}<div class="card mt-3"><div class="card-header d-flex flex-wrap gap-2 align-items-baseline"><strong class="me-auto">Scadenze del personale</strong>
+  <span class="small"><span class="{% if sp.scadute %}text-danger fw-semibold{% endif %}">{{ sp.scadute }} superate</span> · {{ sp.entro_30 }} entro 30 giorni · {{ sp.entro_90 }} entro 90</span>
+  <a class="small" href="{% url 'personale:scadenze' %}">scadenzario</a></div>
+  {% include "personale/_scadenze_tabella.html" with voci=sp.voci|slice:":8" %}</div>{% endwith %}{% endif %}
 <div class="card mt-3" id="bloccate"><div class="card-header d-flex flex-wrap gap-2 align-items-baseline"><strong class="me-auto">Commesse bloccate: peso</strong>
   {% if peso_bloccate.n %}<span class="small text-danger">{{ peso_bloccate.n }} commesse{% if peso_bloccate.in_ritardo %} ({{ peso_bloccate.in_ritardo }} in ritardo){% endif %} · {{ peso_bloccate.righe }} righe · {{ peso_bloccate.pezzi|floatformat:"-2" }} pezzi · {{ peso_bloccate.valore|floatformat:2 }} €{% if peso_bloccate.ore is not None %} · {{ peso_bloccate.ore|ore }} ore{% endif %}{% if peso_bloccate.perc_valore is not None %} · {{ peso_bloccate.perc_valore }}% del valore aperto{% endif %}</span>{% endif %}
   {% if perms.core.pianificazione %}<a class="small" href="{% url 'pianificazione:pagina' %}#bloccate">tutte</a>{% endif %}</div>

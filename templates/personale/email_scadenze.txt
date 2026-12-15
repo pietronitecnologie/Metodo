@@ -1,0 +1,7 @@
+{% autoescape off %}Scadenze del personale da gestire ({{ voci|length }}):
+{% for v in voci %}
+- {{ v.data|date:"d/m/Y" }} {% if v.giorni < 0 %}(SCADUTA da {{ v.giorni|stringformat:"d"|slice:"1:" }} giorni){% else %}(fra {{ v.giorni }} giorni){% endif %} – {{ v.tipo }}{% if v.descrizione %} ({{ v.descrizione }}){% endif %}: {{ v.dipendente.lavoratore }}, matr. {{ v.dipendente.matricola }}{% endfor %}
+
+Scadenzario: {{ url }}scadenze/
+-- Metodo
+{% endautoescape %}

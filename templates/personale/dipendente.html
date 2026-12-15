@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% load metodo %}
+{% block titolo %}{{ dip.lavoratore }}{% endblock %}
+{% block contenuto %}
+<div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+  <h1 class="h4 me-auto mb-0">{{ dip.lavoratore }} <span class="text-muted fs-6">matr. {{ dip.matricola }}</span>{% if not dip.attivo %} <span class="badge text-bg-secondary">non attivo</span>{% endif %}</h1>
+  <a class="btn btn-sm btn-outline-secondary" href="{{ dip.lavoratore.get_absolute_url }}" title="Scheda del lavoratore (timbrature)">Lavoratore</a>
+  <form method="post" onsubmit="return confirm('Creare una nuova password del portale? Quella attuale smette di funzionare.')">{% csrf_token %}<input type="hidden" name="azione" value="password">
+    <button class="btn btn-sm btn-outline-primary">{% if dip.ha_password %}Nuova password portale{% else %}Crea accesso al portale{% endif %}</button></form>
+</div>
+{% if password_nuova %}<div class="alert alert-warning"><strong>Password del portale per {{ dip.lavoratore }}:</strong>
+  <code class="fs-5 user-select-all">{{ password_nuova }}</code> — matricola <code>{{ dip.matricola }}</code>, indirizzo <code>{{ request.scheme }}://{{ request.get_host }}{% url 'portale:accedi' %}</code>.
+  <div class="small">Consegnala al dipendente: al primo accesso dovrà cambiarla. Non verrà più mostrata.</div></div>{% endif %}
+<p class="small text-muted mb-2">Portale: {% if dip.ha_password %}{% if dip.ultimo_accesso %}ultimo accesso {{ dip.ultimo_accesso|date:"d/m/Y H:i" }}{% else %}mai entrato{% endif %}{% if dip.deve_cambiare_password %} · password temporanea da cambiare{% endif %}{% if dip.bloccato_fino %} · bloccato fino alle {{ dip.bloccato_fino|time:"H:i" }}{% endif %}{% else %}nessun accesso creato{% endif %}.</p>
+<ul class="nav nav-tabs mb-3">
+  <li class="nav-item"><a class="nav-link {% if scheda == 'anagrafica' %}active{% endif %}" href="?scheda=anagrafica">Anagrafica</a></li>
+  <li class="nav-item"><a class="nav-link {% if scheda == 'documenti' %}active{% endif %}" href="?scheda=documenti">Documenti ({{ documenti|length }})</a></li>
+  <li class="nav-item"><a class="nav-link {% if scheda == 'scadenze' %}active{% endif %}" href="?scheda=scadenze">Scadenze</a></li></ul>
+
+{% if scheda == "anagrafica" %}
+<form method="post">{% csrf_token %}<input type="hidden" name="azione" value="dati">
+  <div class="row g-3">
+    <div class="col-lg-6"><div class="card"><div class="card-header"><strong>Dati personali</strong> <span class="small text-muted">visibili al dipendente nel portale (solo lettura)</span></div><div class="card-body row g-2">
+      {% for campo in campi_personali %}<div class="col-sm-6"><label class="form-label small mb-0" for="{{ campo.id_for_label }}">{{ campo.label }}</label>{{ campo }}{% for e in campo.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</div>{% endfor %}
+    </div></div></div>
+    <div class="col-lg-6"><div class="card"><div class="card-header"><strong>Dati aziendali</strong> <span class="small text-muted">solo amministrazione</span></div><div class="card-body row g-2">
+      {% for campo in campi_aziendali %}<div class="col-sm-6"><label class="form-label small mb-0" for="{{ campo.id_for_label }}">{{ campo.label }}</label>{{ campo }}{% for e in campo.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</div>{% endfor %}
+      <div class="col-12"><label class="form-label small mb-0" for="{{ form.note_interne.id_for_label }}">Note interne</label>{{ form.note_interne }}</div>
+      <div class="col-12 form-check ms-2">{{ form.attivo }} <label class="form-check-label small" for="{{ form.attivo.id_for_label }}">Attivo (entra nel portale e nello scadenzario)</label></div>
+    </div></div></div>
+  </div>
+  <div class="mt-3"><button class="btn btn-primary btn-sm">Salva anagrafica</button></div>
+</form>
+
+{% elif scheda == "documenti" %}
+<form method="post" enctype="multipart/form-data" class="card card-body mb-3">{% csrf_token %}<input type="hidden" name="azione" value="carica">
+  <div class="row g-2 align-items-end">
+    <div class="col-sm-3"><label class="form-label small mb-0">Categoria</label>{{ carica.categoria }}</div>
+    <div class="col-sm-2"><label class="form-label small mb-0">Mese di riferimento</label>{{ carica.periodo }}{% for e in carica.periodo.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</div>
+    <div class="col-sm-3"><label class="form-label small mb-0">Titolo</label>{{ carica.titolo }}</div>
+    <div class="col-sm-3"><label class="form-label small mb-0">File</label>{{ carica.file }}{% for e in carica.file.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</div>
+    <div class="col-sm-1"><button class="btn btn-primary btn-sm w-100">Carica</button></div>
+  </div>
+  <div class="small text-muted mt-1">I file sono cifrati sul server. Le categorie visibili al dipendente compaiono subito nel suo portale.</div>
+</form>
+<div class="table-responsive"><table class="table table-sm bg-white align-middle small">
+  <thead><tr><th>Documento</th><th>Categoria</th><th>Mese</th><th>Caricato</th><th>Lettura</th><th class="text-end">Accessi</th><th></th></tr></thead>
+  <tbody>{% for d in documenti %}<tr class="{% if d.ritirato_il %}text-muted text-decoration-line-through{% endif %}">
+    <td><a href="{% url 'personale:documento' d.pk %}" target="_blank" rel="noopener">{{ d.titolo }}</a> <a class="small" href="{% url 'personale:documento' d.pk %}?scarica=1">scarica</a><div class="text-muted">{{ d.nome_file }} · {{ d.dimensione|filesizeformat }}</div></td>
+    <td>{{ d.categoria }}{% if not d.categoria.visibile_dipendente %} <span class="badge text-bg-light border" title="Non visibile al dipendente">interno</span>{% endif %}</td>
+    <td>{{ d.periodo|date:"m/Y" }}</td><td class="text-nowrap">{{ d.caricato_il|date:"d/m/Y H:i" }}<div class="text-muted">{{ d.caricato_da|default:"" }}</div></td>
+    <td>{% if d.ritirato_il %}ritirato il {{ d.ritirato_il|date:"d/m/Y" }}{% elif not d.categoria.visibile_dipendente %}—{% elif d.letto_il %}<span class="badge text-bg-success">letto {{ d.letto_il|date:"d/m/Y H:i" }}</span>{% else %}<span class="badge text-bg-secondary">da leggere</span>{% endif %}</td>
+    <td class="text-end">{% if ru_tracce %}<a href="{% url 'personale:tracce' %}?documento={{ d.pk }}">{{ d.n_accessi }}</a>{% else %}{{ d.n_accessi }}{% endif %}</td>
+    <td class="text-end">{% if not d.ritirato_il %}<form method="post" onsubmit="return confirm('Ritirare il documento? Non sarà più visibile al dipendente (resta conservato con la sua traccia).')">{% csrf_token %}<input type="hidden" name="azione" value="ritira"><input type="hidden" name="documento" value="{{ d.pk }}"><button class="btn btn-sm btn-outline-secondary py-0">Ritira</button></form>{% endif %}</td></tr>
+  {% empty %}<tr><td colspan="7" class="text-muted text-center py-3">Nessun documento.</td></tr>{% endfor %}</tbody></table></div>
+
+{% else %}
+<div class="card mb-3"><div class="card-header"><strong>Scadenzario del dipendente</strong></div>{% include "personale/_scadenze_tabella.html" with voci=voci_scadenza %}</div>
+<form method="post" class="card card-body mb-3">{% csrf_token %}<input type="hidden" name="azione" value="scadenza">
+  <strong class="small mb-2">Nuova scadenza</strong>
+  <div class="row g-2 align-items-end">
+    {% for campo in scadenza_form %}<div class="col-sm-{% if campo.name == 'descrizione' or campo.name == 'note' or campo.name == 'documento' %}4{% else %}2{% endif %}"><label class="form-label small mb-0" for="{{ campo.id_for_label }}">{{ campo.label }}</label>{{ campo }}{% for e in campo.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</div>{% endfor %}
+    <div class="col-sm-2"><button class="btn btn-primary btn-sm w-100">Aggiungi</button></div>
+  </div></form>
+<div class="table-responsive"><table class="table table-sm bg-white small align-middle"><thead><tr><th>Tipo</th><th>Descrizione</th><th>Svolta il</th><th>Valida fino al</th><th>Attestato</th><th></th></tr></thead>
+  <tbody>{% for s in scadenze %}<tr class="{% if s.rinnovata_da_id %}text-muted{% endif %}"><td><a href="{% url 'personale:scadenza' s.pk %}">{{ s.tipo }}</a></td><td>{{ s.descrizione }}</td><td>{{ s.data_svolgimento|date:"d/m/Y" }}</td><td>{{ s.data_scadenza|date:"d/m/Y" }}</td>
+    <td>{% if s.documento %}<a href="{% url 'personale:documento' s.documento_id %}" target="_blank" rel="noopener">{{ s.documento.titolo }}</a>{% endif %}</td><td>{% if s.rinnovata_da_id %}rinnovata{% endif %}</td></tr>
+  {% empty %}<tr><td colspan="6" class="text-muted text-center py-3">Nessuna scadenza registrata.</td></tr>{% endfor %}</tbody></table></div>
+{% endif %}
+{% endblock %}

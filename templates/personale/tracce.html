@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block titolo %}Tracce di lettura{% endblock %}
+{% block contenuto %}
+<div class="d-flex flex-wrap align-items-center gap-2 mb-2"><h1 class="h4 me-auto mb-0">Tracce di lettura</h1>
+  <a class="btn btn-sm btn-outline-primary" href="?{% for k, v in f.lists %}{% if k != 'pagina' and k != 'formato' %}{% for x in v %}{{ k }}={{ x|urlencode }}&{% endfor %}{% endif %}{% endfor %}formato=xlsx">Scarica Excel</a></div>
+{% include "personale/_schede.html" with attiva="tracce" %}
+<p class="small text-muted">Ogni apertura o scaricamento di un documento del personale, del dipendente dal portale o dell'amministrazione,
+con data e ora, indirizzo, browser e impronta SHA-256 del file (prova che il contenuto è quello caricato).</p>
+<form class="d-flex flex-wrap gap-1 mb-2" method="get">
+  <select class="form-select form-select-sm w-auto" name="dipendente"><option value="">Dipendente</option>{% for d in dipendenti %}<option value="{{ d.pk }}" {% if f.dipendente == d.pk|stringformat:'s' %}selected{% endif %}>{{ d.lavoratore }} ({{ d.matricola }})</option>{% endfor %}</select>
+  <select class="form-select form-select-sm w-auto" name="categoria"><option value="">Categoria</option>{% for c in categorie %}<option value="{{ c.pk }}" {% if f.categoria == c.pk|stringformat:'s' %}selected{% endif %}>{{ c }}</option>{% endfor %}</select>
+  <select class="form-select form-select-sm w-auto" name="chi"><option value="">Da chiunque</option><option value="dipendente" {% if f.chi == 'dipendente' %}selected{% endif %}>Dal dipendente</option><option value="amministrazione" {% if f.chi == 'amministrazione' %}selected{% endif %}>Dall'amministrazione</option></select>
+  <div class="input-group input-group-sm w-auto"><span class="input-group-text">Dal</span><input class="form-control" type="date" name="dal" value="{{ f.dal }}"><span class="input-group-text">al</span><input class="form-control" type="date" name="al" value="{{ f.al }}"></div>
+  {% if f.documento %}<input type="hidden" name="documento" value="{{ f.documento }}">{% endif %}
+  <button class="btn btn-sm btn-outline-primary">Filtra</button>{% if f %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'personale:tracce' %}">×</a>{% endif %}</form>
+<div class="table-responsive"><table data-dm-url="{{ request.get_full_path }}" class="table table-sm bg-white align-middle small">
+  <thead><tr><th data-dm-campo="quando">Quando</th><th data-dm-campo="dipendente">Dipendente</th><th data-dm-campo="documento">Documento</th><th data-dm-campo="azione">Azione</th><th>Da chi</th><th data-dm-campo="ip">IP</th></tr></thead>
+  <tbody>{% for a in pagina %}<tr><td class="text-nowrap">{{ a.quando|date:"d/m/Y H:i:s" }}</td>
+    <td class="text-nowrap">{{ a.documento.dipendente.lavoratore }} <span class="text-muted">{{ a.documento.dipendente.matricola }}</span></td>
+    <td>{{ a.documento.titolo }} <span class="text-muted">{{ a.documento.categoria }}</span></td><td>{{ a.get_azione_display }}</td>
+    <td>{% if a.dipendente_id %}<span class="badge text-bg-primary">dipendente</span>{% else %}{{ a.utente|default:"amministrazione" }}{% endif %}</td><td class="text-muted" title="{{ a.user_agent }}">{{ a.ip|default:"" }}</td></tr>
+  {% empty %}<tr><td colspan="6" class="text-muted text-center py-3">Nessun accesso.</td></tr>{% endfor %}</tbody></table></div>
+{% include "_paginazione_filtri.html" %}
+{% endblock %}

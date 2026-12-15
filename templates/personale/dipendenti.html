@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block titolo %}Dipendenti{% endblock %}
+{% block contenuto %}
+<div class="d-flex flex-wrap align-items-center gap-2 mb-2"><h1 class="h4 me-auto mb-0">Dipendenti</h1>
+  <form method="post" action="{% url 'personale:importa_lavoratori' %}" onsubmit="return confirm('Rendere dipendenti tutti i lavoratori attivi con matricola che non lo sono ancora?')">{% csrf_token %}<button class="btn btn-sm btn-outline-secondary">Importa dai lavoratori</button></form>
+  <a class="btn btn-sm btn-primary" href="{% url 'personale:nuovo' %}">+ Nuovo dipendente</a></div>
+{% include "personale/_schede.html" with attiva="dipendenti" %}
+<form class="d-flex flex-wrap gap-1 mb-2" method="get">
+  <input class="form-control form-control-sm" style="width:16rem" name="q" value="{{ q }}" placeholder="Cerca matricola, nome, mansione, CF">
+  <select class="form-select form-select-sm w-auto" name="stato" onchange="this.form.submit()">
+    <option value="attivi" {% if stato == 'attivi' %}selected{% endif %}>Attivi</option><option value="cessati" {% if stato == 'cessati' %}selected{% endif %}>Non attivi</option><option value="tutti" {% if stato == 'tutti' %}selected{% endif %}>Tutti</option></select>
+  <button class="btn btn-sm btn-outline-primary">Cerca</button></form>
+<div class="table-responsive"><table data-dm-url="{{ request.get_full_path }}" class="table table-sm table-hover bg-white align-middle small">
+  <thead><tr><th data-dm-campo="matricola">Matricola</th><th data-dm-campo="nome">Cognome e nome</th><th data-dm-campo="mansione">Mansione</th><th data-dm-campo="contratto">Contratto</th><th data-dm-campo="assunzione">Assunto il</th><th data-dm-campo="accesso">Portale</th><th data-dm-campo="non_letti" class="text-end">Da leggere</th></tr></thead>
+  <tbody>{% for d in pagina %}<tr class="{% if not d.attivo %}text-muted{% endif %}">
+    <td>{{ d.matricola }}</td><td><a href="{{ d.get_absolute_url }}">{{ d.lavoratore }}</a></td><td>{{ d.mansione }}</td>
+    <td>{{ d.get_tipo_contratto_display }}{% if d.scadenza_contratto %} <span class="text-muted">fino al {{ d.scadenza_contratto|date:"d/m/Y" }}</span>{% endif %}</td>
+    <td>{{ d.data_assunzione|date:"d/m/Y" }}</td>
+    <td>{% if d.ha_password %}{% if d.ultimo_accesso %}<span title="Ultimo accesso">{{ d.ultimo_accesso|date:"d/m/Y" }}</span>{% else %}<span class="text-muted">mai entrato</span>{% endif %}{% else %}<span class="badge text-bg-secondary">senza password</span>{% endif %}</td>
+    <td class="text-end">{% if d.non_letti %}<span class="badge text-bg-warning">{{ d.non_letti }}</span>{% endif %}</td></tr>
+  {% empty %}<tr><td colspan="7" class="text-muted text-center py-3">Nessun dipendente.</td></tr>{% endfor %}</tbody></table></div>
+{% include "_paginazione_filtri.html" %}
+{% endblock %}

@@ -52,6 +52,7 @@ CAPITOLI: tuple[tuple[str, str], ...] = (
     ("timbrature:cartellino", "cartellino"),
     ("timbrature:causali", "cartellino"),
     ("timbrature:", "timbrature"),
+    ("personale:", "risorse-umane"),
 )
 
 

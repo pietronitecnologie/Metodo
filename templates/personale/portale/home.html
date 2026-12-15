@@ -1,0 +1,12 @@
+{% extends "personale/portale/base.html" %}
+{% block titolo %}I miei documenti{% endblock %}
+{% block contenuto %}
+<h1 class="h5 mb-1">Ciao {{ d.nome }}</h1>
+<p class="small text-muted">Aprendo o scaricando un documento lo segni come letto: l'amministrazione vede la data di lettura.</p>
+{% if categorie|length > 1 %}<div class="d-flex flex-wrap gap-1 mb-3"><a class="btn btn-sm {% if not categoria %}btn-primary{% else %}btn-outline-secondary{% endif %}" href="?">Tutti</a>
+  {% for c in categorie %}<a class="btn btn-sm {% if categoria == c.pk|stringformat:'s' %}btn-primary{% else %}btn-outline-secondary{% endif %}" href="?categoria={{ c.pk }}">{{ c }}</a>{% endfor %}</div>{% endif %}
+{% if non_letti %}<div class="card mb-3 border-primary"><div class="card-header bg-primary-subtle"><strong>Da leggere ({{ non_letti|length }})</strong></div>
+  <ul class="list-group list-group-flush">{% for x in non_letti %}{% include "personale/portale/_documento.html" %}{% endfor %}</ul></div>{% endif %}
+<div class="card"><div class="card-header"><strong>Già letti</strong></div>
+  <ul class="list-group list-group-flush">{% for x in letti %}{% include "personale/portale/_documento.html" %}{% empty %}<li class="list-group-item text-muted small">Nessun documento.</li>{% endfor %}</ul></div>
+{% endblock %}

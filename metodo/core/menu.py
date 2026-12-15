@@ -92,6 +92,20 @@ MENU: tuple[Sezione, ...] = (
         ),
     ),
     Sezione(
+        "Risorse umane",
+        "persone",
+        (
+            Voce("Cruscotto e scadenze", "personale:pagina", (F.PERSONALE_GESTIRE, F.PERSONALE_CALENDARIO)),
+            Voce("Dipendenti", "personale:dipendenti", (F.PERSONALE_GESTIRE,)),
+            Voce("Documenti e cedolini", "personale:documenti", (F.PERSONALE_GESTIRE,)),
+            Voce("Carica cedolini", "personale:carica", (F.PERSONALE_GESTIRE,)),
+            Voce("Scadenzario", "personale:scadenze", (F.PERSONALE_GESTIRE,)),
+            Voce("Calendario amministrativo", "personale:calendario", (F.PERSONALE_CALENDARIO,)),
+            Voce("Tracce di lettura", "personale:tracce", (F.PERSONALE_TRACCE,)),
+            Voce("Categorie e tipi di scadenza", "personale:tabelle", (F.PERSONALE_GESTIRE,)),
+        ),
+    ),
+    Sezione(
         "Report",
         "report",
         (

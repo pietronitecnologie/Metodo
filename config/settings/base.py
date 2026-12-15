@@ -56,6 +56,7 @@ INSTALLED_APPS = [
     "metodo.chat",
     "metodo.migrazione",
     "metodo.committenti",
+    "metodo.personale",
 ]
 
 MIDDLEWARE = [

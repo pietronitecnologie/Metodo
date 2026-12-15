@@ -18,6 +18,13 @@ PUBBLICHE = {
     "timbrature:postazione_timbra",
     "timbrature:postazione_offline",  # impronte dei codici per la modalità locale del client
     "timbrature:postazione_sincronizza",
+    # Portale del dipendente: ha il suo accesso (matricola e password), verificato in test_personale.
+    "portale:accedi",
+    "portale:esci",
+    "portale:home",
+    "portale:documento",
+    "portale:dati",
+    "portale:password",
     "chat:pannello",  # prima dell'accesso: pagina d'attesa senza dati (vedi test sotto); dopo, chiede il permesso
 }
 # Solo login: servono a ogni utente collegato e restituiscono dati già filtrati per i suoi permessi.

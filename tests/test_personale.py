@@ -1,0 +1,320 @@
+"""Risorse umane: permessi riservati, dipendenti, documenti cifrati, portale, traccia di lettura, scadenze."""
+
+import datetime as dt
+import io
+import zipfile
+
+import pytest
+from django.contrib.auth.models import Permission, User
+from django.core import mail
+from django.urls import reverse
+from django.utils import timezone
+
+from metodo.configurazione import servizi as config
+from metodo.core.permessi import F, applica_profilo, ha_permesso
+from metodo.personale import servizi
+from metodo.personale.models import (
+    AccessoDocumento,
+    CategoriaDocumento,
+    Dipendente,
+    Documento,
+    EventoCalendario,
+    Scadenza,
+    TipoScadenza,
+)
+from metodo.timbrature.models import Lavoratore
+
+pytestmark = pytest.mark.django_db
+PDF = b"%PDF-1.4 cedolino di prova"
+
+
+def _dai(user, *codici):
+    user.user_permissions.add(*Permission.objects.filter(content_type__model="funzionalita", codename__in=codici))
+    return User.objects.get(pk=user.pk)
+
+
+@pytest.fixture
+def hr(client):
+    u = User.objects.create_user("hr", password="password-lunga-123")
+    u = _dai(u, F.PERSONALE_GESTIRE, F.PERSONALE_CALENDARIO, F.PERSONALE_TRACCE)
+    client.force_login(u)
+    return u
+
+
+@pytest.fixture
+def mario():
+    lav = Lavoratore.objects.create(nome="Mario", cognome="Rossi", matricola="00123")
+    return servizi.crea_dipendente(lav, codice_fiscale="RSSMRA80A01H501U", mansione="Saldatore", livello="3")
+
+
+def _cedolino():
+    return CategoriaDocumento.objects.get(nome="Cedolino")
+
+
+# --------------------------------------------------------------------------------------------- permessi
+def test_permessi_riservati_non_arrivano_a_nessuno(client):
+    superuser = User.objects.create_superuser("root", password="password-lunga-123")
+    amministratore = User.objects.create_user("admin2")
+    applica_profilo(amministratore, "Amministratore")
+    for u in (superuser, User.objects.get(pk=amministratore.pk)):
+        assert not ha_permesso(u, F.PERSONALE_GESTIRE)
+        assert not ha_permesso(u, F.PERSONALE_CALENDARIO)
+        assert not ha_permesso(u, F.PERSONALE_TRACCE)
+    client.force_login(superuser)
+    assert client.get(reverse("personale:dipendenti")).status_code == 403
+    assert "Calendario amministrativo" not in client.get("/utenti/").content.decode()  # niente voci nel menu
+    # Assegnate a mano, valgono anche per il superuser.
+    assert ha_permesso(_dai(superuser, F.PERSONALE_GESTIRE), F.PERSONALE_GESTIRE)
+
+
+def test_pagine_amministrazione(client, hr, mario):
+    for nome in ("pagina", "dipendenti", "nuovo", "documenti", "carica", "tracce", "scadenze", "tabelle", "calendario"):
+        assert client.get(reverse(f"personale:{nome}")).status_code == 200, nome
+    html = client.get(mario.get_absolute_url()).content.decode()
+    assert "Dati aziendali" in html and "RSSMRA80A01H501U" in html
+    # Ordinamento e filtri dalle intestazioni, sul server
+    for nome, parametri in (
+        ("dipendenti", "ordina=-matricola&f_nome=ros*"),
+        ("documenti", "ordina=-caricato"),
+        ("tracce", "ordina=quando&f_azione=Scaricato"),
+    ):
+        assert client.get(f"{reverse(f'personale:{nome}')}?{parametri}").status_code == 200, nome
+    html = client.get(f"{reverse('personale:dipendenti')}?f_nome=bian*").content.decode()
+    assert "Rossi" not in html
+    for scheda in ("documenti", "scadenze"):
+        assert client.get(f"{mario.get_absolute_url()}?scheda={scheda}").status_code == 200
+    assert "Calendario amministrativo" in client.get(reverse("personale:pagina")).content.decode()  # menu
+
+
+# --------------------------------------------------------------------------------------------- dipendenti
+def test_dipendente_sempre_lavoratore_e_matricola_unica(client, hr, mario):
+    # Nuovo dipendente con nuovo lavoratore
+    r = client.post(reverse("personale:nuovo"), {"nome": "Anna", "cognome": "Bianchi", "matricola": "77"})
+    anna = Dipendente.objects.get(matricola="77")
+    assert r.status_code == 302 and anna.lavoratore.cognome == "Bianchi"
+    # Un lavoratore che non è dipendente resta tale
+    solo = Lavoratore.objects.create(nome="Solo", cognome="Lavoratore", matricola="900")
+    assert not Dipendente.objects.filter(lavoratore=solo).exists()
+    # Matricola già di un dipendente (anche di un altro committente): rifiutata
+    from metodo.committenti.models import Committente
+
+    altro = Committente.objects.create(codice="ALT", nome="Altro")
+    doppio = Lavoratore.objects.create(nome="X", cognome="Y", matricola="00123", committente=altro)
+    with pytest.raises(servizi.OperazioneNonValida, match="già di un altro"):
+        servizi.crea_dipendente(doppio)
+    # La matricola segue quella del lavoratore
+    mario.lavoratore.matricola = "00124"
+    mario.lavoratore.save()
+    mario.refresh_from_db()
+    assert mario.matricola == "00124"
+
+
+def test_importa_dai_lavoratori(client, hr):
+    Lavoratore.objects.create(nome="A", cognome="A", matricola="1")
+    Lavoratore.objects.create(nome="B", cognome="B", matricola="")
+    client.post(reverse("personale:importa_lavoratori"))
+    assert list(Dipendente.objects.values_list("matricola", flat=True)) == ["1"]
+
+
+# --------------------------------------------------------------------------------------------- documenti
+def test_documento_cifrato_e_avviso_disattivato_di_default(hr, mario, settings, tmp_path):
+    settings.MEDIA_ROOT = tmp_path
+    doc = servizi.carica_documento(mario, _cedolino(), "nov.pdf", PDF, utente=hr, periodo=dt.date(2026, 11, 15))
+    assert doc.titolo == "Cedolino 11/2026" and doc.periodo == dt.date(2026, 11, 1)
+    with doc.file.open("rb") as f:
+        assert PDF not in f.read()  # sul disco è cifrato
+    assert servizi.contenuto(doc) == PDF and len(doc.sha256) == 64
+    assert not mail.outbox and doc.avvisato_il is None
+
+
+def test_avviso_email_se_attivo(hr, mario, settings, tmp_path, configura_email, django_capture_on_commit_callbacks):
+    settings.MEDIA_ROOT = tmp_path
+    config.scrivi("personale.avvisa_nuovi_documenti", True)
+    config.invalida_cache()
+    mario.email = "mario@esempio.it"
+    mario.save()
+    from metodo.comunicazioni.models import EmailInUscita
+
+    with django_capture_on_commit_callbacks(execute=True):
+        doc = servizi.carica_documento(mario, _cedolino(), "nov.pdf", PDF, utente=hr)
+    email = EmailInUscita.objects.get(riferimento=f"personale:documento:{doc.pk}")
+    assert email.destinatari == ["mario@esempio.it"] and "/personale/" in email.corpo_testo
+    # Le categorie interne non avvisano
+    interna = CategoriaDocumento.objects.get(nome="Contratto")
+    servizi.carica_documento(mario, interna, "contratto.pdf", PDF, utente=hr)
+    assert EmailInUscita.objects.filter(riferimento__startswith="personale:documento:").count() == 1
+
+
+def test_caricamento_in_blocco_abbina_la_matricola(client, hr, mario, settings, tmp_path):
+    settings.MEDIA_ROOT = tmp_path
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("cedolino_123_2026-11.pdf", PDF)  # matricola senza zeri iniziali
+        z.writestr("__MACOSX/._cedolino_123.pdf", b"x")
+        z.writestr("sconosciuto_555.pdf", PDF)
+    buf.seek(0)
+    buf.name = "cedolini.zip"
+    dati = {"categoria": _cedolino().pk, "periodo": "2026-11", "file": buf}
+    r = client.post(reverse("personale:carica"), {**dati, "conferma": "0"})
+    assert "Rossi" in r.content.decode() and not Documento.objects.exists()  # solo anteprima
+    buf.seek(0)
+    r = client.post(reverse("personale:carica"), {**dati, "conferma": "1"}, follow=True)
+    [doc] = Documento.objects.all()
+    assert doc.dipendente == mario and doc.periodo == dt.date(2026, 11, 1)
+    assert "sconosciuto_555.pdf" in r.content.decode()
+
+
+# --------------------------------------------------------------------------------------------- portale
+def _accedi(client, mario, password):
+    return client.post(reverse("portale:accedi"), {"matricola": mario.matricola, "password": password})
+
+
+def test_portale_accesso_lettura_e_traccia(client, hr, mario, settings, tmp_path):
+    settings.MEDIA_ROOT = tmp_path
+    cedolino = servizi.carica_documento(mario, _cedolino(), "nov.pdf", PDF, utente=hr)
+    interno = servizi.carica_documento(mario, CategoriaDocumento.objects.get(nome="Contratto"), "c.pdf", PDF, utente=hr)
+    password = servizi.imposta_password_temporanea(mario)
+    client.logout()  # il dipendente non è un utente di Metodo
+    assert client.get(reverse("portale:home")).status_code == 302
+    r = _accedi(client, mario, password)
+    assert r.status_code == 302 and r.url == reverse("portale:password")
+    assert client.get(reverse("portale:home")).url == reverse("portale:password")  # deve cambiarla
+    nuova = "una-password-nuova-42"
+    client.post(reverse("portale:password"), {"attuale": password, "nuova": nuova, "conferma": nuova})
+    html = client.get(reverse("portale:home")).content.decode()
+    assert cedolino.titolo in html and "Da leggere" in html and "c.pdf" not in html
+    # Documento interno o di un altro: 404
+    assert client.get(reverse("portale:documento", args=[interno.pk])).status_code == 404
+    # Apertura: contenuto in chiaro, segnato come letto, traccia
+    r = client.get(reverse("portale:documento", args=[cedolino.pk]))
+    assert r.content == PDF and r["Content-Security-Policy"] == "sandbox"
+    cedolino.refresh_from_db()
+    assert cedolino.letto_il is not None
+    client.get(reverse("portale:documento", args=[cedolino.pk]) + "?scarica=1")
+    accessi = list(AccessoDocumento.objects.filter(documento=cedolino).order_by("quando"))
+    assert [a.azione for a in accessi] == ["VIS", "SCA"] and all(a.dipendente == mario for a in accessi)
+    assert accessi[0].sha256 == cedolino.sha256
+    # I dati: solo quelli personali
+    html = client.get(reverse("portale:dati")).content.decode()
+    assert "RSSMRA80A01H501U" in html and "Saldatore" not in html
+    # Il portale non apre Metodo
+    assert client.get(reverse("personale:dipendenti")).status_code == 302
+    client.post(reverse("portale:esci"))
+    assert client.get(reverse("portale:home")).status_code == 302
+
+
+def test_portale_blocco_dopo_tentativi(client, mario):
+    password = servizi.imposta_password_temporanea(mario)
+    for _ in range(servizi.TENTATIVI_MASSIMI):
+        assert _accedi(client, mario, "sbagliata").status_code == 400
+    r = _accedi(client, mario, password)
+    assert r.status_code == 400 and "Troppi tentativi" in r.content.decode()
+    mario.attivo = False
+    mario.bloccato_fino = None
+    mario.save()
+    assert _accedi(client, mario, password).status_code == 400  # non attivo
+
+
+def test_traccia_amministrazione_ed_export(client, hr, mario, settings, tmp_path):
+    settings.MEDIA_ROOT = tmp_path
+    doc = servizi.carica_documento(mario, _cedolino(), "nov.pdf", PDF, utente=hr)
+    assert client.get(reverse("personale:documento", args=[doc.pk])).content == PDF
+    doc.refresh_from_db()
+    assert doc.letto_il is None  # l'amministrazione non lo segna come letto
+    a = AccessoDocumento.objects.get()
+    assert a.utente == hr and a.dipendente is None
+    r = client.get(reverse("personale:tracce") + "?formato=xlsx")
+    from openpyxl import load_workbook
+
+    ws = load_workbook(io.BytesIO(r.content)).active
+    assert ws["B2"].value == "00123" and "Amministrazione" in ws["H2"].value
+
+
+def test_ritiro_documento(client, hr, mario, settings, tmp_path):
+    settings.MEDIA_ROOT = tmp_path
+    doc = servizi.carica_documento(mario, _cedolino(), "nov.pdf", PDF, utente=hr)
+    client.post(mario.get_absolute_url(), {"azione": "ritira", "documento": doc.pk})
+    doc.refresh_from_db()
+    assert doc.ritirato_il is not None and Documento.objects.filter(pk=doc.pk).exists()
+
+
+# --------------------------------------------------------------------------------------------- scadenze
+def test_scadenzario_rinnovo_e_contratti(client, hr, mario, configura_email):
+    oggi = timezone.localdate()
+    visita = TipoScadenza.objects.get(nome="Visita medica")  # 60 giorni di preavviso
+    scaduta = Scadenza.objects.create(dipendente=mario, tipo=visita, data_scadenza=oggi - dt.timedelta(days=3))
+    Scadenza.objects.create(
+        dipendente=mario,
+        tipo=TipoScadenza.objects.get(nome="Corso sicurezza"),
+        data_scadenza=oggi.replace(year=oggi.year + 2),
+    )
+    mario.scadenza_contratto = oggi + dt.timedelta(days=20)
+    mario.save()
+    voci = servizi.scadenzario(oggi, solo_da_fare=True)
+    assert [(v.tipo, v.stato) for v in voci] == [("Visita medica", "scaduta"), ("Contratto", "preavviso")]
+    r = servizi.riepilogo_scadenze(oggi)
+    assert (r["scadute"], r["entro_30"]) == (1, 1)
+    # Riepilogo giornaliero via email
+    config.scrivi("personale.scadenze_destinatari", "hr@esempio.it")
+    config.invalida_cache()
+    email = servizi.invia_riepilogo_scadenze(oggi)
+    assert email is not None and "Visita medica" in email.corpo_testo and "SCADUTA" in email.corpo_testo
+    # Rinnovo dalla pagina della scadenza: la vecchia esce dallo scadenzario
+    client.post(
+        reverse("personale:scadenza", args=[scaduta.pk]),
+        {"azione": "rinnova", "r-tipo": visita.pk, "r-data_scadenza": f"{oggi.replace(year=oggi.year + 1)}"},
+    )
+    scaduta.refresh_from_db()
+    assert scaduta.rinnovata_da is not None
+    assert [v.tipo for v in servizi.scadenzario(oggi, solo_da_fare=True)] == ["Contratto"]
+    # In dashboard
+    html = client.get(reverse("report:dashboard")).content.decode() if ha_permesso(hr, F.REPORT_DASHBOARD) else ""
+    assert html == "" or "Scadenze del personale" in html
+
+
+def test_dashboard_principale_con_scadenze(client, hr, mario):
+    hr = _dai(hr, F.REPORT_DASHBOARD)
+    client.force_login(hr)
+    Scadenza.objects.create(
+        dipendente=mario, tipo=TipoScadenza.objects.get(nome="Visita medica"), data_scadenza=timezone.localdate()
+    )
+    html = client.get(reverse("report:dashboard")).content.decode()
+    assert "Scadenze del personale" in html and "Rossi Mario" in html
+
+
+# --------------------------------------------------------------------------------------------- calendario
+def test_calendario_eventi_e_scadenze(client, hr, mario):
+    oggi = timezone.localdate()
+    r = client.post(
+        reverse("personale:evento_nuovo"),
+        {
+            "titolo": "Visite periodiche",
+            "tipo": "VIS",
+            "data": oggi,
+            "data_fine": oggi + dt.timedelta(days=1),
+            "dipendenti": [mario.pk],
+        },
+    )
+    e = EventoCalendario.objects.get()
+    assert r.status_code == 302 and e.creato_da == hr and list(e.dipendenti.all()) == [mario]
+    Scadenza.objects.create(dipendente=mario, tipo=TipoScadenza.objects.get(nome="Visita medica"), data_scadenza=oggi)
+    html = client.get(reverse("personale:calendario")).content.decode()
+    assert html.count("Visite periodiche") >= 2 and "Visita medica: Rossi Mario" in html
+    # Solo calendario: niente scadenze (dati dei dipendenti)
+    solo = _dai(User.objects.create_user("seg"), F.PERSONALE_CALENDARIO)
+    client.force_login(solo)
+    html = client.get(reverse("personale:calendario")).content.decode()
+    assert "Visite periodiche" in html and "Rossi Mario" not in html
+    assert client.get(reverse("personale:dipendenti")).status_code == 403
+    client.post(reverse("personale:evento", args=[e.pk]), {"azione": "elimina"})
+    assert not EventoCalendario.objects.exists()
+
+
+@pytest.mark.parametrize("nome", ["portale:home", "portale:dati", "portale:password"])
+def test_portale_senza_accesso_rimanda_al_login_del_portale(client, db, nome):
+    r = client.get(reverse(nome))
+    assert r.status_code == 302 and r["Location"].startswith(reverse("portale:accedi"))
+    # un utente di Metodo non è un dipendente: il portale non si apre lo stesso
+    client.force_login(User.objects.create_superuser("capo"))
+    r = client.get(reverse(nome))
+    assert r.status_code == 302 and r["Location"].startswith(reverse("portale:accedi"))

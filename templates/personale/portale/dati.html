@@ -1,0 +1,11 @@
+{% extends "personale/portale/base.html" %}
+{% block titolo %}I miei dati{% endblock %}
+{% block contenuto %}
+<h1 class="h5">I miei dati</h1>
+<div class="card"><table class="table mb-0 small">
+  <tr><th class="w-50">Nome e cognome</th><td>{{ d.nome }} {{ d.cognome }}</td></tr>
+  <tr><th>Matricola</th><td>{{ d.matricola }}</td></tr>
+  {% for etichetta, valore in campi %}<tr><th>{{ etichetta|capfirst }}</th><td>{% if valore %}{% if valore.year %}{{ valore|date:"d/m/Y" }}{% else %}{{ valore }}{% endif %}{% else %}<span class="text-muted">—</span>{% endif %}</td></tr>{% endfor %}
+</table></div>
+<p class="small text-muted mt-2">Se qualche dato non è corretto, comunicalo all'amministrazione del personale.</p>
+{% endblock %}

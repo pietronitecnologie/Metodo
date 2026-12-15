@@ -42,6 +42,8 @@ urlpatterns = [
     path("timbrature/", include("metodo.timbrature.urls")),
     path("tracciatura/", include("metodo.tracciatura.urls")),
     path("ticket/", include("metodo.ticket.urls")),
+    path("risorse-umane/", include("metodo.personale.urls")),
+    path("personale/", include("metodo.personale.urls_portale")),
     path("registro/", include("metodo.registro.urls")),
     path("admin/", admin.site.urls),
 ]

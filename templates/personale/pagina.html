@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block titolo %}Risorse umane{% endblock %}
+{% block contenuto %}
+<h1 class="h4 mb-2">Risorse umane</h1>
+{% include "personale/_schede.html" with attiva="pagina" %}
+{% if ru_gestire %}
+<div class="row g-2 mb-3 small">
+  <div class="col-6 col-md-3"><a class="card card-body py-2 text-decoration-none {% if scadenze.scadute %}border-danger{% endif %}" href="{% url 'personale:scadenze' %}?entro=0"><div class="text-muted">Scadenze superate</div><div class="fs-4 fw-semibold {% if scadenze.scadute %}text-danger{% endif %}">{{ scadenze.scadute }}</div></a></div>
+  <div class="col-6 col-md-3"><a class="card card-body py-2 text-decoration-none {% if scadenze.entro_30 %}border-warning{% endif %}" href="{% url 'personale:scadenze' %}?entro=30"><div class="text-muted">Entro 30 giorni</div><div class="fs-4 fw-semibold">{{ scadenze.entro_30 }}</div></a></div>
+  <div class="col-6 col-md-3"><a class="card card-body py-2 text-decoration-none" href="{% url 'personale:scadenze' %}?entro=90"><div class="text-muted">Fra 31 e 90 giorni</div><div class="fs-4 fw-semibold">{{ scadenze.entro_90 }}</div></a></div>
+  <div class="col-6 col-md-3"><a class="card card-body py-2 text-decoration-none" href="{% url 'personale:documenti' %}?letti=no"><div class="text-muted">Documenti non ancora letti</div><div class="fs-4 fw-semibold">{{ non_letti }}</div>
+    <div class="text-muted">{{ n_dipendenti }} dipendenti attivi{% if senza_password %}, {{ senza_password }} senza accesso al portale{% endif %}</div></a></div>
+</div>
+<div class="row g-3">
+  <div class="col-lg-7"><div class="card"><div class="card-header d-flex"><strong class="me-auto">Scadenzario (prossimi 90 giorni e superate)</strong><a class="small" href="{% url 'personale:scadenze' %}">tutte</a></div>
+    {% include "personale/_scadenze_tabella.html" with voci=scadenze.voci %}</div></div>
+  <div class="col-lg-5">
+    {% if ru_calendario %}<div class="card mb-3"><div class="card-header d-flex"><strong class="me-auto">Prossimi eventi</strong><a class="small" href="{% url 'personale:calendario' %}">calendario</a></div>
+      <ul class="list-group list-group-flush small">{% for e in prossimi_eventi %}<li class="list-group-item d-flex gap-2"><span class="text-nowrap text-muted">{{ e.data|date:"d/m" }}{% if e.data_fine %}–{{ e.data_fine|date:"d/m" }}{% endif %}</span><a class="me-auto" href="{% url 'personale:evento' e.pk %}">{{ e.titolo }}</a><span class="text-muted">{{ e.get_tipo_display }}</span></li>{% empty %}<li class="list-group-item text-muted">Nessun evento in programma.</li>{% endfor %}</ul></div>{% endif %}
+    <div class="card"><div class="card-header d-flex"><strong class="me-auto">Ultimi documenti per i dipendenti</strong><a class="small" href="{% url 'personale:carica' %}">carica</a></div>
+      <ul class="list-group list-group-flush small">{% for d in ultimi_documenti %}<li class="list-group-item d-flex gap-2"><a class="me-auto" href="{{ d.dipendente.get_absolute_url }}?scheda=documenti">{{ d.dipendente.lavoratore }}</a><span>{{ d.titolo }}</span>{% if d.letto_il %}<span class="badge text-bg-success" title="Letto il {{ d.letto_il|date:'d/m/Y H:i' }}">letto</span>{% else %}<span class="badge text-bg-secondary">da leggere</span>{% endif %}</li>{% empty %}<li class="list-group-item text-muted">Nessun documento.</li>{% endfor %}</ul></div>
+  </div>
+</div>
+{% else %}
+{% if ru_calendario %}<div class="card"><div class="card-header d-flex"><strong class="me-auto">Prossimi eventi</strong><a class="small" href="{% url 'personale:calendario' %}">calendario</a></div>
+  <ul class="list-group list-group-flush small">{% for e in prossimi_eventi %}<li class="list-group-item d-flex gap-2"><span class="text-muted">{{ e.data|date:"d/m" }}</span><a class="me-auto" href="{% url 'personale:evento' e.pk %}">{{ e.titolo }}</a></li>{% empty %}<li class="list-group-item text-muted">Nessun evento in programma.</li>{% endfor %}</ul></div>{% endif %}
+{% endif %}
+{% endblock %}

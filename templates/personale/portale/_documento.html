@@ -1,0 +1,6 @@
+<li class="list-group-item d-flex flex-wrap align-items-center gap-2">
+  <div class="me-auto"><a class="fw-semibold" href="{% url 'portale:documento' x.pk %}" target="_blank" rel="noopener">{{ x.titolo }}</a>
+    <div class="small text-muted">{{ x.categoria }}{% if x.periodo %} · {{ x.periodo|date:"F Y" }}{% endif %} · pubblicato il {{ x.caricato_il|date:"d/m/Y" }}{% if x.letto_il %} · letto il {{ x.letto_il|date:"d/m/Y H:i" }}{% endif %}</div></div>
+  <a class="btn btn-sm btn-outline-primary" href="{% url 'portale:documento' x.pk %}" target="_blank" rel="noopener">Apri</a>
+  <a class="btn btn-sm btn-outline-secondary" href="{% url 'portale:documento' x.pk %}?scarica=1">Scarica</a>
+</li>

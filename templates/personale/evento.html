@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block titolo %}{% if e %}{{ e.titolo }}{% else %}Nuovo evento{% endif %}{% endblock %}
+{% block contenuto %}
+<h1 class="h4">{% if e %}{{ e.titolo }}{% else %}Nuovo evento{% endif %}</h1>
+<form method="post" class="card card-body" style="max-width:44rem">{% csrf_token %}
+  <div class="row g-2">
+    <div class="col-sm-8"><label class="form-label small mb-0" for="{{ form.titolo.id_for_label }}">Titolo</label>{{ form.titolo }}{% for x in form.titolo.errors %}<div class="text-danger small">{{ x }}</div>{% endfor %}</div>
+    <div class="col-sm-4"><label class="form-label small mb-0" for="{{ form.tipo.id_for_label }}">Tipo</label>{{ form.tipo }}</div>
+    <div class="col-6 col-sm-3"><label class="form-label small mb-0">Dal</label>{{ form.data }}{% for x in form.data.errors %}<div class="text-danger small">{{ x }}</div>{% endfor %}</div>
+    <div class="col-6 col-sm-3"><label class="form-label small mb-0">Al</label>{{ form.data_fine }}{% for x in form.data_fine.errors %}<div class="text-danger small">{{ x }}</div>{% endfor %}</div>
+    <div class="col-6 col-sm-3"><label class="form-label small mb-0">Dalle</label>{{ form.ora_inizio }}</div>
+    <div class="col-6 col-sm-3"><label class="form-label small mb-0">Alle</label>{{ form.ora_fine }}</div>
+    <div class="col-12"><label class="form-label small mb-0">Dipendenti coinvolti <span class="text-muted">(Ctrl o ⌘ per sceglierne più d'uno)</span></label>{{ form.dipendenti }}</div>
+    <div class="col-12"><label class="form-label small mb-0">Descrizione</label>{{ form.descrizione }}</div>
+  </div>
+  <div class="d-flex gap-2 mt-3"><button class="btn btn-primary btn-sm">Salva</button>
+    <a class="btn btn-outline-secondary btn-sm" href="{% url 'personale:calendario' %}{% if e %}?mese={{ e.data|date:'Y-m' }}{% endif %}">Annulla</a>
+    {% if e %}<button class="btn btn-outline-danger btn-sm ms-auto" name="azione" value="elimina" formnovalidate onclick="return confirm('Eliminare l\'evento?')">Elimina</button>{% endif %}</div>
+  {% if e %}<div class="small text-muted mt-2">Creato da {{ e.creato_da|default:"—" }} il {{ e.creato_il|date:"d/m/Y H:i" }}</div>{% endif %}
+</form>
+{% endblock %}

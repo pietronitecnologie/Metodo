@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block titolo %}Nuovo dipendente{% endblock %}
+{% block contenuto %}
+<h1 class="h4">Nuovo dipendente</h1>
+<p class="small text-muted">Un dipendente è sempre un lavoratore delle timbrature: scegli un lavoratore che non è ancora dipendente,
+oppure inserisci nome, cognome e matricola per creare il lavoratore insieme al dipendente. La matricola è l'accesso al portale e deve essere unica.</p>
+<form method="post" class="card card-body" style="max-width:40rem">{% csrf_token %}
+  <label class="form-label small mb-0">{{ form.lavoratore.label }}</label>{{ form.lavoratore }}
+  <div class="small text-muted my-2">oppure un nuovo lavoratore:</div>
+  <div class="row g-2">
+    <div class="col-sm-4"><label class="form-label small mb-0">Nome</label>{{ form.nome }}{% for e in form.nome.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</div>
+    <div class="col-sm-4"><label class="form-label small mb-0">Cognome</label>{{ form.cognome }}{% for e in form.cognome.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</div>
+    <div class="col-sm-4"><label class="form-label small mb-0">Matricola</label>{{ form.matricola }}{% for e in form.matricola.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</div>
+  </div>
+  <div class="mt-3"><button class="btn btn-primary btn-sm">Crea</button> <a class="btn btn-sm btn-outline-secondary" href="{% url 'personale:dipendenti' %}">Annulla</a></div>
+</form>
+{% endblock %}

@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block titolo %}Carica cedolini{% endblock %}
+{% block contenuto %}
+<h1 class="h4 mb-2">Carica cedolini e documenti in blocco</h1>
+{% include "personale/_schede.html" with attiva="carica" %}
+<p class="small text-muted">Scegli più file PDF o uno ZIP: ogni file va al dipendente la cui <strong>matricola</strong> compare nel nome
+(es. <code>cedolino_00123_2026-11.pdf</code> o <code>123.pdf</code>; gli zeri iniziali non contano). Prima vedi gli abbinamenti, poi confermi:
+i file vanno ricaricati alla conferma. I file senza dipendente non vengono caricati.</p>
+<form method="post" enctype="multipart/form-data" class="card card-body mb-3" style="max-width:52rem">{% csrf_token %}
+  <div class="row g-2 align-items-end">
+    <div class="col-sm-4"><label class="form-label small mb-0">Categoria</label><select class="form-select form-select-sm" name="categoria">{% for c in categorie %}<option value="{{ c.pk }}" {% if post.categoria == c.pk|stringformat:'s' or not post.categoria and forloop.first %}selected{% endif %}>{{ c }}{% if not c.visibile_dipendente %} (interno){% endif %}</option>{% endfor %}</select></div>
+    <div class="col-sm-3"><label class="form-label small mb-0">Mese di riferimento</label><input class="form-control form-control-sm" type="month" name="periodo" value="{{ post.periodo|default:'' }}"></div>
+    <div class="col-sm-5"><label class="form-label small mb-0">File (PDF o ZIP)</label><input class="form-control form-control-sm" type="file" name="file" multiple required></div>
+  </div>
+  <div class="d-flex flex-wrap gap-2 mt-2">
+    <button class="btn btn-sm btn-outline-primary" name="conferma" value="0">Mostra gli abbinamenti</button>
+    <button class="btn btn-sm btn-primary" name="conferma" value="1" onclick="return confirm('Caricare i file abbinati ai dipendenti?')">Carica</button>
+  </div>
+</form>
+{% if abbinati %}<div class="card" style="max-width:52rem"><div class="card-header"><strong>Abbinamenti</strong> <span class="small text-muted">(nessun file è stato caricato: ricaricali e premi «Carica»)</span></div>
+<table class="table table-sm mb-0 small"><thead><tr><th>File</th><th>Dipendente</th></tr></thead><tbody>
+{% for a in abbinati %}<tr class="{% if not a.dipendente %}table-warning{% endif %}"><td>{{ a.nome }}</td><td>{% if a.dipendente %}{{ a.dipendente.lavoratore }} <span class="text-muted">matr. {{ a.dipendente.matricola }}</span>{% else %}<strong>nessuno</strong> (non verrà caricato){% endif %}</td></tr>{% endfor %}
+</tbody></table></div>{% endif %}
+{% endblock %}
