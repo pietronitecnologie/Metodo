@@ -12,8 +12,7 @@
   <strong class="me-auto">{{ nome_mese }}</strong>
   <form method="get" class="d-flex flex-wrap gap-1 align-items-center"><input type="hidden" name="mese" value="{{ mese|date:'Y-m' }}">
     <select class="form-select form-select-sm w-auto" name="stato" onchange="this.form.submit()"><option value="">In attesa e approvate</option><option value="attesa" {% if f.stato == 'attesa' %}selected{% endif %}>Solo in attesa</option><option value="approvate" {% if f.stato == 'approvate' %}selected{% endif %}>Solo approvate</option></select>
-    {% if f.reparti %}<select class="form-select form-select-sm w-auto" name="reparto" data-azzera="dipendente" onchange="dmFiltro(this)"><option value="">Tutti i reparti</option>{% for r in f.reparti %}<option value="{{ r.pk }}" {% if f.reparto == r.pk|stringformat:'s' %}selected{% endif %}>{{ r.nome }}</option>{% endfor %}</select>{% endif %}
-    <select class="form-select form-select-sm w-auto" name="dipendente" onchange="this.form.submit()"><option value="">Tutti i dipendenti</option>{% for d in f.scelta_dipendenti %}<option value="{{ d.pk }}" {% if f.dipendente == d.pk|stringformat:'s' %}selected{% endif %}>{{ d.lavoratore }}</option>{% endfor %}</select>
+    {% include "personale/_filtro_rd.html" %}
     <label class="small text-nowrap"><input type="checkbox" name="solo_con" value="1" {% if f.solo_con %}checked{% endif %} onchange="this.form.submit()"> solo chi ha richieste</label>
   </form>
 </div>

@@ -11,8 +11,7 @@
   <strong class="me-auto">{{ nome_mese }}</strong>
   <form method="get" class="d-flex gap-1 align-items-center"><input type="hidden" name="mese" value="{{ mese|date:'Y-m' }}">
     <select class="form-select form-select-sm w-auto" name="tipo" onchange="this.form.submit()"><option value="">Tutti gli eventi</option>{% for v, e in tipi %}<option value="{{ v }}" {% if tipo == v %}selected{% endif %}>{{ e }}</option>{% endfor %}</select>
-    {% if f.reparti %}<select class="form-select form-select-sm w-auto" name="reparto" onchange="this.form.elements.dipendente.value = ''; this.form.submit()"><option value="">Tutti i reparti</option>{% for r in f.reparti %}<option value="{{ r.pk }}" {% if f.reparto == r.pk|stringformat:'s' %}selected{% endif %}>{{ r.nome }}</option>{% endfor %}</select>{% endif %}
-    <select class="form-select form-select-sm w-auto" name="dipendente" onchange="this.form.submit()"><option value="">Tutti i dipendenti</option>{% for d in f.scelta_dipendenti %}<option value="{{ d.pk }}" {% if f.dipendente == d.pk|stringformat:'s' %}selected{% endif %}>{{ d.lavoratore }}</option>{% endfor %}</select>
+    {% include "personale/_filtro_rd.html" %}
     {% if puo_scadenze %}<select class="form-select form-select-sm w-auto" name="scadenze" onchange="this.form.submit()"><option value="1">Con le scadenze</option><option value="0" {% if not con_scadenze %}selected{% endif %}>Senza scadenze</option></select>{% endif %}
   </form>
 </div>

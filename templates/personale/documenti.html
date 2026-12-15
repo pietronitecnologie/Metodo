@@ -8,6 +8,7 @@
   <select class="form-select form-select-sm w-auto" name="categoria"><option value="">Categoria</option>{% for c in categorie %}<option value="{{ c.pk }}" {% if f.categoria == c.pk|stringformat:'s' %}selected{% endif %}>{{ c }}</option>{% endfor %}</select>
   <input class="form-control form-control-sm" style="width:9.5rem" type="month" name="periodo" value="{{ f.periodo }}" title="Mese di riferimento">
   <select class="form-select form-select-sm w-auto" name="letti"><option value="">Letti e non</option><option value="no" {% if f.letti == 'no' %}selected{% endif %}>Non letti</option><option value="si" {% if f.letti == 'si' %}selected{% endif %}>Letti</option></select>
+  {% include "personale/_filtro_rd.html" with f=rd %}
   <button class="btn btn-sm btn-outline-primary">Filtra</button></form>
 <div class="table-responsive"><table data-dm-url="{{ request.get_full_path }}" class="table table-sm bg-white align-middle small">
   <thead><tr><th data-dm-campo="dipendente">Dipendente</th><th data-dm-campo="titolo">Documento</th><th data-dm-campo="categoria">Categoria</th><th data-dm-campo="periodo">Mese</th><th data-dm-campo="caricato">Caricato il</th><th data-dm-campo="letto">Letto il</th></tr></thead>

@@ -82,6 +82,7 @@ def test_timbrature_in_sola_lettura(portale, mario):
     assert r.status_code == 200 and "Entrata 08:00" in html and "Uscita 17:00" in html
     assert "06:30" not in html  # solo le proprie
     assert "tipo=MAN&verso=USC" in html  # dal giorno senza uscita si apre la richiesta giusta
+    assert html.count("<details") >= 2 and "<details open" not in html  # giorni chiusi, si aprono al clic
     # Nessun modo di modificarle: nessuna vista del portale scrive timbrature
     n = Timbratura.objects.count()
     portale.post(reverse("portale:timbrature"), {"tipo": "ENT"})

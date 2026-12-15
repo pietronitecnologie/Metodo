@@ -2,7 +2,7 @@
 {% block titolo %}Scadenzario del personale{% endblock %}
 {% block contenuto %}
 <div class="d-flex flex-wrap align-items-center gap-2 mb-2"><h1 class="h4 me-auto mb-0">Scadenzario del personale</h1>
-  <a class="btn btn-sm btn-outline-primary" href="?entro={{ entro }}&tipo={{ tipo|urlencode }}&formato=xlsx">Scarica Excel</a></div>
+  <a class="btn btn-sm btn-outline-primary" href="?entro={{ entro }}&tipo={{ tipo|urlencode }}&reparto={{ f.reparto }}&dipendente={{ f.dipendente }}&formato=xlsx">Scarica Excel</a></div>
 {% include "personale/_schede.html" with attiva="scadenze" %}
 <p class="small text-muted">Visite mediche, corsi, contratti a termine e le altre scadenze dei dipendenti attivi, non ancora rinnovate.
 In rosso le superate, in giallo quelle nel periodo di preavviso del loro tipo. Si aggiungono e rinnovano dalla scheda del dipendente.</p>
@@ -14,6 +14,7 @@ In rosso le superate, in giallo quelle nel periodo di preavviso del loro tipo. S
     <option value="365" {% if entro == '365' %}selected{% endif %}>Entro un anno</option>
     <option value="tutte" {% if entro == 'tutte' %}selected{% endif %}>Tutte</option></select>
   <select class="form-select form-select-sm w-auto" name="tipo" onchange="this.form.submit()"><option value="">Tutti i tipi</option>{% for t in tipi %}<option {% if tipo == t %}selected{% endif %}>{{ t }}</option>{% endfor %}</select>
+  {% include "personale/_filtro_rd.html" %}
 </form>
 <div class="card">{% include "personale/_scadenze_tabella.html" %}</div>
 {% endblock %}

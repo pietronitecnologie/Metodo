@@ -151,28 +151,42 @@ COLONNE_TRACCE = {
 # --------------------------------------------------------------------------------------------- cruscotto
 @richiede_permesso(F.PERSONALE_GESTIRE, F.PERSONALE_CALENDARIO, F.PERSONALE_TRACCE, F.PERSONALE_RICHIESTE)
 def pagina(request: HttpRequest) -> HttpResponse:
-    contesto: dict[str, Any] = {}
+    rd = _reparto_dipendente(request, solo_attivi=False)
+    mirati = rd["mirati"]
+    contesto: dict[str, Any] = {"f": rd}
     if ha_permesso(request.user, F.PERSONALE_GESTIRE):
         oggi = timezone.localdate()
-        contesto["scadenze"] = servizi.riepilogo_scadenze(oggi, committenti=_ambito(request))
-        contesto["n_dipendenti"] = _dipendenti(request).filter(attivo=True).count()
-        contesto["senza_password"] = _dipendenti(request).filter(attivo=True, password="").count()
-        visibili = _perimetro(
-            request, Documento.objects.filter(ritirato_il=None, categoria__visibile_dipendente=True), "dipendente__"
+        scadenze = servizi.riepilogo_scadenze(oggi, committenti=_ambito(request))
+        if rd["filtrato"]:
+            ids_mirati = set(mirati.values_list("pk", flat=True))
+            voci = [v for v in scadenze["voci"] if v.dipendente.pk in ids_mirati]
+            scadenze = {
+                "scadute": sum(1 for v in voci if v.giorni < 0),
+                "entro_30": sum(1 for v in voci if 0 <= v.giorni <= 30),
+                "entro_90": sum(1 for v in voci if 30 < v.giorni <= 90),
+                "voci": voci,
+            }
+        contesto["scadenze"] = scadenze
+        contesto["n_dipendenti"] = mirati.filter(attivo=True).count()
+        contesto["senza_password"] = mirati.filter(attivo=True, password="").count()
+        visibili = Documento.objects.filter(
+            ritirato_il=None, categoria__visibile_dipendente=True, dipendente__in=mirati
         )
         contesto["non_letti"] = visibili.filter(letto_il=None).count()
         contesto["ultimi_documenti"] = visibili.select_related("dipendente__lavoratore", "categoria").order_by(
             "-caricato_il"
         )[:8]
     if ha_permesso(request.user, F.PERSONALE_RICHIESTE):
-        in_attesa = _perimetro(request, Richiesta.objects.filter(stato=StatoRichiesta.IN_ATTESA), "dipendente__")
+        in_attesa = Richiesta.objects.filter(stato=StatoRichiesta.IN_ATTESA, dipendente__in=mirati)
         contesto["richieste_in_attesa"] = in_attesa.select_related("dipendente__lavoratore").order_by("creata_il")[:10]
         contesto["n_richieste"] = in_attesa.count()
     if ha_permesso(request.user, F.PERSONALE_CALENDARIO):
         oggi = timezone.localdate()
+        eventi = _eventi(request)
+        if rd["filtrato"]:
+            eventi = eventi.filter(Q(dipendenti=None) | Q(dipendenti__in=mirati)).distinct()
         contesto["prossimi_eventi"] = (
-            _eventi(request)
-            .filter(Q(data__gte=oggi) | Q(data_fine__gte=oggi))
+            eventi.filter(Q(data__gte=oggi) | Q(data_fine__gte=oggi))
             .prefetch_related("dipendenti__lavoratore")
             .order_by("data", "ora_inizio")[:8]
         )
@@ -372,6 +386,9 @@ def documenti(request: HttpRequest) -> HttpResponse:
     """Tutti i documenti, con chi li ha letti: es. «cedolini di novembre: chi non li ha ancora aperti»."""
     qs = _perimetro(request, Documento.objects.select_related("dipendente__lavoratore", "categoria"), "dipendente__")
     qs = qs.filter(ritirato_il=None)
+    rd = _reparto_dipendente(request, solo_attivi=False)
+    if rd["filtrato"]:
+        qs = qs.filter(dipendente__in=rd["mirati"])
     categoria = request.GET.get("categoria", "")
     if categoria.isdigit():
         qs = qs.filter(categoria_id=int(categoria))
@@ -399,6 +416,7 @@ def documenti(request: HttpRequest) -> HttpResponse:
             "pagina": pagina,
             "categorie": CategoriaDocumento.objects.all(),
             "f": {"categoria": categoria, "periodo": periodo, "letti": letti, "q": request.GET.get("q", "")},
+            "rd": rd,
         },
     )
 
@@ -456,8 +474,9 @@ def tracce(request: HttpRequest) -> HttpResponse:
         ),
         "documento__dipendente__",
     )
-    if (dip := request.GET.get("dipendente", "")).isdigit():
-        qs = qs.filter(documento__dipendente_id=int(dip))
+    rd = _reparto_dipendente(request, solo_attivi=False)
+    if rd["filtrato"]:
+        qs = qs.filter(documento__dipendente__in=rd["mirati"])
     if (doc := request.GET.get("documento", "")).isdigit():
         qs = qs.filter(documento_id=int(doc))
     if (cat := request.GET.get("categoria", "")).isdigit():
@@ -515,9 +534,7 @@ def tracce(request: HttpRequest) -> HttpResponse:
         {
             "pagina": pagina,
             "categorie": CategoriaDocumento.objects.all(),
-            "dipendenti": _dipendenti(request)
-            .select_related("lavoratore")
-            .order_by("lavoratore__cognome", "lavoratore__nome", "pk"),
+            "rd": rd,
             "f": request.GET,
         },
     )
@@ -528,6 +545,10 @@ def tracce(request: HttpRequest) -> HttpResponse:
 def scadenze(request: HttpRequest) -> HttpResponse:
     entro = request.GET.get("entro", "90")
     voci = servizi.scadenzario(entro_giorni=int(entro) if entro.isdigit() else None, committenti=_ambito(request))
+    f = _reparto_dipendente(request)
+    if f["filtrato"]:
+        ids_mirati = set(f["mirati"].values_list("pk", flat=True))
+        voci = [v for v in voci if v.dipendente.pk in ids_mirati]
     if (tipo := request.GET.get("tipo", "")) and tipo != "":
         voci = [v for v in voci if v.tipo == tipo]
     if request.GET.get("formato") == "xlsx":
@@ -541,7 +562,9 @@ def scadenze(request: HttpRequest) -> HttpResponse:
             foglio="Scadenze",
         )
     tipi = ["Contratto", *TipoScadenza.objects.values_list("nome", flat=True)]
-    return _render(request, "personale/scadenze.html", {"voci": voci, "entro": entro, "tipo": tipo, "tipi": tipi})
+    return _render(
+        request, "personale/scadenze.html", {"voci": voci, "entro": entro, "tipo": tipo, "tipi": tipi, "f": f}
+    )
 
 
 @richiede_permesso(F.PERSONALE_GESTIRE)
@@ -657,14 +680,9 @@ def calendario_vista(request: HttpRequest) -> HttpResponse:
         eventi = eventi.filter(tipo=tipo)
     # Reparto e dipendente (a cascata, nel cliente del selettore in alto): restano gli eventi generali e quelli
     # che riguardano i dipendenti scelti; scadenze e assenze solo di quei dipendenti.
-    f = _cascata(request, Dipendente.objects.filter(attivo=True).select_related("lavoratore"))
-    scelta_dipendenti = f["qs"].order_by("lavoratore__cognome", "lavoratore__nome", "pk")
-    dipendente = request.GET.get("dipendente", "")
-    if not (dipendente.isdigit() and scelta_dipendenti.filter(pk=int(dipendente)).exists()):
-        dipendente = ""
-    mirati = scelta_dipendenti.filter(pk=int(dipendente)) if dipendente else scelta_dipendenti
-    filtrato = bool(f["reparto"] or dipendente)
-    if filtrato:
+    f = _reparto_dipendente(request)
+    mirati, dipendente = f["mirati"], f["dipendente"]
+    if f["filtrato"]:
         eventi = eventi.filter(Q(dipendenti=None) | Q(dipendenti__in=mirati)).distinct()
     ids_mirati = set(mirati.values_list("pk", flat=True))
     for e in eventi:
@@ -715,7 +733,7 @@ def calendario_vista(request: HttpRequest) -> HttpResponse:
             "tipi": EventoCalendario._meta.get_field("tipo").choices,
             "con_scadenze": con_scadenze,
             "puo_scadenze": ha_permesso(request.user, F.PERSONALE_GESTIRE),
-            "f": {**f, "dipendente": dipendente, "scelta_dipendenti": scelta_dipendenti},
+            "f": f,
             "filtri": urlencode(
                 {
                     k: v
@@ -798,9 +816,9 @@ def richieste_vista(request: HttpRequest) -> HttpResponse:
     )
     if stato:
         qs = qs.filter(stato=stato)
-    dipendente_id = request.GET.get("dipendente", "")
-    if dipendente_id.isdigit():
-        qs = qs.filter(dipendente_id=int(dipendente_id))
+    rd = _reparto_dipendente(request, solo_attivi=False)
+    if rd["filtrato"]:
+        qs = qs.filter(dipendente__in=rd["mirati"])
     qs = colonne.applica(qs.order_by("-creata_il", "-pk"), request, COLONNE_RICHIESTE)
     pagina_ = Paginator(qs, 50).get_page(request.GET.get("pagina"))
     return _render(
@@ -810,10 +828,7 @@ def richieste_vista(request: HttpRequest) -> HttpResponse:
             "pagina": pagina_,
             "stato": stato,
             "stati": StatoRichiesta.choices,
-            "dipendente_id": dipendente_id,
-            "dipendenti": _dipendenti(request)
-            .select_related("lavoratore")
-            .order_by("lavoratore__cognome", "lavoratore__nome", "pk"),
+            "rd": rd,
         },
     )
 
@@ -918,25 +933,41 @@ def _cascata(request: HttpRequest, base: Any) -> dict[str, Any]:
     return {"reparto": reparto, "reparti": reparti, "piu_clienti": piu_clienti, "qs": base}
 
 
+def _reparto_dipendente(request: HttpRequest, solo_attivi: bool = True) -> dict[str, Any]:
+    """Il filtro comune a tutte le sezioni: reparto → dipendente, nel cliente del selettore in alto.
+
+    ``mirati`` sono i dipendenti scelti (tutti quelli dell'ambito se non si filtra); ``filtrato`` dice se è stato
+    scelto un reparto o un dipendente. Il template è ``personale/_filtro_rd.html``."""
+    base = Dipendente.objects.select_related("lavoratore")
+    if solo_attivi:
+        base = base.filter(attivo=True)
+    c = _cascata(request, base)
+    scelta = c.pop("qs").order_by("lavoratore__cognome", "lavoratore__nome", "pk")
+    dipendente = request.GET.get("dipendente", "")
+    if not (dipendente.isdigit() and scelta.filter(pk=int(dipendente)).exists()):
+        dipendente = ""
+    return {
+        **c,
+        "dipendente": dipendente,
+        "scelta_dipendenti": scelta,
+        "mirati": scelta.filter(pk=int(dipendente)) if dipendente else scelta,
+        "filtrato": bool(c["reparto"] or dipendente),
+    }
+
+
 def _filtri_ferie(request: HttpRequest) -> dict[str, Any]:
     """Filtri del calendario ferie, a cascata: committente → reparto → dipendente."""
     stato = request.GET.get("stato", "")
     stati = {"attesa": [StatoRichiesta.IN_ATTESA], "approvate": [StatoRichiesta.APPROVATA]}.get(
         stato, [StatoRichiesta.IN_ATTESA, StatoRichiesta.APPROVATA]
     )
-    c = _cascata(request, Dipendente.objects.filter(attivo=True).select_related("lavoratore"))
-    ordinati = c.pop("qs").order_by("lavoratore__cognome", "lavoratore__nome", "pk")
-    dipendente = request.GET.get("dipendente", "")
-    if not (dipendente.isdigit() and ordinati.filter(pk=int(dipendente)).exists()):
-        dipendente = ""
+    rd = _reparto_dipendente(request)
     return {
-        **c,
+        **rd,
         "stato": stato,
         "stati": stati,
-        "dipendente": dipendente,
         "solo_con": request.GET.get("solo_con") == "1",
-        "scelta_dipendenti": ordinati,
-        "dipendenti": ordinati.filter(pk=int(dipendente)) if dipendente else ordinati,
+        "dipendenti": rd["mirati"],
     }
 
 

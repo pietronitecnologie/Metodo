@@ -5,7 +5,7 @@
 {% include "personale/_schede.html" with attiva="richieste" %}
 <form class="d-flex flex-wrap gap-1 mb-2" method="get">
   <select class="form-select form-select-sm w-auto" name="stato" onchange="this.form.submit()"><option value="">Tutti gli stati</option>{% for v, e in stati %}<option value="{{ v }}" {% if stato == v %}selected{% endif %}>{{ e }}</option>{% endfor %}</select>
-  <select class="form-select form-select-sm w-auto" name="dipendente" onchange="this.form.submit()"><option value="">Tutti i dipendenti</option>{% for d in dipendenti %}<option value="{{ d.pk }}" {% if dipendente_id == d.pk|stringformat:'s' %}selected{% endif %}>{{ d.lavoratore }}</option>{% endfor %}</select>
+  {% include "personale/_filtro_rd.html" with f=rd %}
 </form>
 <div class="table-responsive"><table data-dm-url="{{ request.get_full_path }}" class="table table-sm bg-white align-middle small">
   <thead><tr><th data-dm-campo="creata">Inviata il</th><th data-dm-campo="dipendente">Dipendente</th><th data-dm-campo="tipo">Richiesta</th><th data-dm-campo="dal">Quando</th><th>Dettagli</th><th data-dm-campo="stato">Stato</th></tr></thead>

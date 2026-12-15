@@ -887,6 +887,15 @@ modificano solo i dipendenti dei lavoratori di quel cliente; con «Tutti» quell
 può vedere. Chi è assegnato solo ad alcuni clienti (Utenti e permessi) non vede, non carica documenti e non
 approva richieste per i dipendenti degli altri. Gli eventi del calendario senza dipendenti valgono per tutti.
 
+In ogni sezione (cruscotto, documenti, tracce, scadenzario, richieste, calendari) ci sono anche i filtri a
+cascata **Reparto** e **Dipendente**: i reparti sono quelli del cliente scelto (anche se ancora senza dipendenti)
+e, scelto un reparto, il menu dei dipendenti mostra solo i suoi.
+
+**Admin tecnico di Django.** I modelli del modulo (dipendenti, categorie, documenti, accessi, tipi di scadenza,
+scadenze, eventi, richieste) sono anche nell'admin, ma lì li vede solo chi ha **anche** la funzione riservata
+corrispondente: il superuser da solo non basta. Dall'admin non si caricano documenti (i file vanno cifrati: si
+usa la pagina del dipendente) e gli accessi ai documenti sono in sola lettura.
+
 ### Dipendenti
 
 **Risorse umane → Dipendenti**. Un dipendente è sempre un **lavoratore** delle Timbrature (stessa matricola);
@@ -995,8 +1004,9 @@ Il dipendente entra da **/personale/** con **matricola e password**. Vede solo:
 
 - i propri documenti visibili (cedolini, CU, comunicazioni), da aprire o scaricare;
 - i propri **dati personali** (non quelli aziendali), in sola lettura;
-- le proprie **timbrature** mese per mese, in sola lettura, con le anomalie (uscita mancante, giorno senza
-  timbrature) e le ore giustificate;
+- le proprie **timbrature** mese per mese, in sola lettura: ogni giorno è una riga compatta (prima e ultima
+  timbratura, numero di timbrature, ore, e i simboli ✔ giustificato, ⚠ da verificare, ⏳ richiesta in attesa);
+  toccandola si apre il dettaglio con tutte le timbrature, le anomalie e il pulsante **Giustifica**;
 - le proprie **richieste** di ferie, permessi e giustificativi, con lo stato (in attesa, approvata, respinta);
   quelle in attesa si possono ritirare. Da ogni giorno delle timbrature, **Giustifica** apre la richiesta già
   compilata;

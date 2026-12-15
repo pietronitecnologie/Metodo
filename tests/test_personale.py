@@ -508,3 +508,47 @@ def test_calendario_amministrativo_reparto_e_dipendente(client, hr):
     html = client.get(url + f"&dipendente={due.pk}").content.decode()
     assert "Visita magazzino" in html and "Corso cablaggio" not in html
     assert f"reparto={cab.pk}" in client.get(url + f"&reparto={cab.pk}").content.decode()  # mesi: filtri mantenuti
+
+
+def test_scadenzario_e_documenti_reparto_e_dipendente(client, hr):
+    from metodo.committenti.models import Committente
+    from metodo.core.models import Reparto
+
+    abb = Committente.objects.create(codice="ABB", nome="ABB")
+    cab = Reparto.objects.create(codice="CAB", nome="Cablaggio ABB")
+    cab.committenti.add(abb)
+    mag = Reparto.objects.create(codice="MAG", nome="Magazzino ABB")
+    mag.committenti.add(abb)
+    uno = servizi.crea_dipendente(
+        Lavoratore.objects.create(nome="Uno", cognome="Cavi", matricola="51", committente=abb, reparto=cab)
+    )
+    due = servizi.crea_dipendente(
+        Lavoratore.objects.create(nome="Due", cognome="Scaffali", matricola="52", committente=abb, reparto=mag)
+    )
+    tipo = TipoScadenza.objects.create(nome="Corso antincendio")
+    oggi = timezone.localdate()
+    Scadenza.objects.create(dipendente=uno, tipo=tipo, descrizione="Visita di Uno", data_scadenza=oggi)
+    Scadenza.objects.create(dipendente=due, tipo=tipo, descrizione="Visita di Due", data_scadenza=oggi)
+    _scegli(client, abb)
+    url = reverse("personale:scadenze")
+    html = client.get(url).content.decode()
+    assert "Visita di Uno" in html and "Visita di Due" in html and "Magazzino ABB" in html
+    html = client.get(url + f"?reparto={cab.pk}").content.decode()
+    assert "Visita di Uno" in html and "Visita di Due" not in html
+    html = client.get(url + f"?dipendente={due.pk}").content.decode()
+    assert "Visita di Due" in html and "Visita di Uno" not in html
+    for nome in ("personale:documenti", "personale:tracce", "personale:richieste", "personale:pagina"):
+        r = client.get(reverse(nome) + f"?reparto={mag.pk}")
+        assert r.status_code in (200, 403) and (r.status_code == 403 or "Magazzino ABB" in r.content.decode())
+
+
+def test_admin_django_richiede_la_funzione_riservata(client):
+    su = User.objects.create_superuser("capo", password="password-lunga-123")
+    client.force_login(su)
+    url = reverse("admin:personale_dipendente_changelist")
+    assert client.get(url).status_code == 403  # il superuser da solo non basta
+    assert "personale/dipendente/" not in client.get(reverse("admin:index")).content.decode()
+    _dai(su, F.PERSONALE_GESTIRE)
+    assert client.get(url).status_code == 200
+    assert client.get(reverse("admin:personale_richiesta_changelist")).status_code == 403
+    assert client.get(reverse("admin:personale_documento_add")).status_code == 403  # file cifrati: non dall'admin

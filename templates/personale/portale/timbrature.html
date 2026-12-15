@@ -12,20 +12,29 @@
   <div class="col-6"><div class="card card-body py-2"><div class="text-muted">Ore lavorate</div><div class="fs-5 fw-semibold">{{ totali.lavorato|floatformat:2 }}</div></div></div>
   <div class="col-6"><div class="card card-body py-2"><div class="text-muted">Ore giustificate</div><div class="fs-5 fw-semibold">{{ totali.giustificato|floatformat:2 }}</div></div></div>
 </div>
-<div class="card"><ul class="list-group list-group-flush small">
+<p class="small text-muted mb-1">Tocca un giorno per vedere le timbrature e giustificarlo.</p>
+<div class="card"><div class="list-group list-group-flush small">
 {% for x in righe %}{% with g=x.g %}
-  <li class="list-group-item {% if g.anomalie %}bg-warning-subtle{% endif %}">
-    <div class="d-flex flex-wrap align-items-center gap-2">
-      <strong class="text-nowrap" style="min-width:5.5rem">{{ x.nome_giorno }} {{ g.giorno|date:"d/m" }}</strong>
-      <span class="me-auto">{% for t in g.valide %}<span class="badge {% if t.tipo == 'ENT' %}text-bg-success{% elif t.tipo == 'USC' %}text-bg-secondary{% else %}text-bg-light border{% endif %} fw-normal me-1" title="{{ t.get_tipo_display }}{% if t.origine == 'MAN' %} · inserita dall'ufficio{% endif %}">{{ t.get_tipo_display }} {{ t.momento|time:"H:i" }}{% if t.origine == 'MAN' %} ✎{% endif %}</span>{% empty %}<span class="text-muted">nessuna timbratura</span>{% endfor %}</span>
-      {% if g.lavorato %}<span class="text-nowrap">{{ g.lavorato|floatformat:2 }} h</span>{% endif %}
-      <a class="btn btn-sm btn-outline-primary py-0" href="{% url 'portale:richieste' %}?dal={{ g.giorno|date:'Y-m-d' }}&tipo={% if g.manca_uscita %}MAN&verso=USC{% elif not g.valide %}ASS{% else %}MAN{% endif %}#nuova">Giustifica</a>
+  <details class="list-group-item py-1 giorno-timbr {% if g.anomalie %}bg-warning-subtle{% endif %}">
+    <summary class="d-flex align-items-center gap-2" style="cursor:pointer;list-style:none">
+      <strong class="text-nowrap" style="min-width:4.5rem">{{ x.nome_giorno|slice:":3" }} {{ g.giorno|date:"d/m" }}</strong>
+      <span class="me-auto text-muted text-truncate">{% if g.valide %}{{ g.valide.0.momento|time:"H:i" }}{% if g.valide|length > 1 %}{% with u=g.valide|last %}–{{ u.momento|time:"H:i" }}{% endwith %}{% endif %} · {{ g.valide|length }} timbr.{% else %}—{% endif %}</span>
+      {% if g.giustificativi %}<span class="text-success" title="Giustificato">✔</span>{% endif %}
+      {% if g.anomalie %}<span class="text-warning-emphasis" title="Da verificare">⚠</span>{% endif %}
+      {% if x.richieste %}<span class="text-primary" title="Richiesta in attesa">⏳</span>{% endif %}
+      <span class="text-nowrap text-end" style="min-width:3.5rem">{% if g.lavorato %}{{ g.lavorato|floatformat:2 }} h{% endif %}</span>
+      <span class="text-muted freccia" aria-hidden="true">▾</span>
+    </summary>
+    <div class="pt-2 pb-1">
+      <div class="mb-1">{% for t in g.valide %}<span class="badge {% if t.tipo == 'ENT' %}text-bg-success{% elif t.tipo == 'USC' %}text-bg-secondary{% else %}text-bg-light border{% endif %} fw-normal me-1" title="{{ t.get_tipo_display }}{% if t.origine == 'MAN' %} · inserita dall'ufficio{% endif %}">{{ t.get_tipo_display }} {{ t.momento|time:"H:i" }}{% if t.origine == 'MAN' %} ✎{% endif %}</span>{% empty %}<span class="text-muted">nessuna timbratura</span>{% endfor %}</div>
+      {% for gi in g.giustificativi %}<div class="text-success">✔ {{ gi.causale.nome }} · {{ gi.ore|floatformat:2 }} h</div>{% endfor %}
+      {% for a in g.anomalie %}<div class="text-warning-emphasis">⚠ {{ a }}</div>{% endfor %}
+      {% for r in x.richieste %}<div class="text-primary">⏳ Richiesta in attesa: {{ r.get_tipo_display }}</div>{% endfor %}
+      <a class="btn btn-sm btn-outline-primary py-0 mt-1" href="{% url 'portale:richieste' %}?dal={{ g.giorno|date:'Y-m-d' }}&tipo={% if g.manca_uscita %}MAN&verso=USC{% elif not g.valide %}ASS{% else %}MAN{% endif %}#nuova">Giustifica</a>
     </div>
-    {% for gi in g.giustificativi %}<div class="text-success">✔ {{ gi.causale.nome }} · {{ gi.ore|floatformat:2 }} h</div>{% endfor %}
-    {% for a in g.anomalie %}<div class="text-warning-emphasis">⚠ {{ a }}</div>{% endfor %}
-    {% for r in x.richieste %}<div class="text-primary">⏳ Richiesta in attesa: {{ r.get_tipo_display }}</div>{% endfor %}
-  </li>
-{% endwith %}{% empty %}<li class="list-group-item text-muted">Nessuna timbratura in questo mese.</li>{% endfor %}
-</ul></div>
+  </details>
+{% endwith %}{% empty %}<div class="list-group-item text-muted">Nessuna timbratura in questo mese.</div>{% endfor %}
+</div></div>
+<style>.giorno-timbr summary::-webkit-details-marker{display:none}.giorno-timbr[open] .freccia{transform:rotate(180deg)}.giorno-timbr .freccia{display:inline-block;transition:transform .15s}</style>
 <p class="small text-muted mt-2">✎ = timbratura inserita dall'ufficio del personale.</p>
 {% endblock %}
