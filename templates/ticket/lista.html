@@ -17,15 +17,14 @@
 </div>
 {% if stat.per_categoria %}<div class="small text-muted mb-2">Ore medie per chiudere (ultimi {{ stat.giorni }} giorni):
   {% for nome, n, media in stat.per_categoria %}<span class="me-2"><strong>{{ nome }}</strong> {{ media }} ({{ n }})</span>{% endfor %}</div>{% endif %}
-<form class="card card-body mb-3 py-2" method="get" hx-get="{% url 'ticket:lista' %}" hx-target="#tabella-ticket" hx-push-url="true" hx-trigger="change, submit">
-  <div class="row g-2 align-items-end">
-    {% for campo in form.hidden_fields %}{{ campo }}{% endfor %}
-    {% for campo in form.visible_fields %}<div class="col-6 col-md-2"><label class="form-label small mb-0" for="{{ campo.id_for_label }}">{{ campo.label }}</label>{{ campo }}{% for e in campo.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</div>{% endfor %}
-  </div>
-  <div class="d-flex align-items-center gap-2 mt-2">
-    <button class="btn btn-sm btn-primary px-3">Cerca</button>
-    <a class="btn btn-sm btn-outline-secondary" href="{% url 'ticket:lista' %}">Azzera</a>
-  </div>
+<form class="dm-filtri-ticket d-flex flex-wrap align-items-center gap-1 mb-2 p-1 border rounded bg-body-tertiary" method="get" hx-get="{% url 'ticket:lista' %}" hx-target="#tabella-ticket" hx-push-url="true" hx-trigger="change, submit">
+  {% for campo in form.hidden_fields %}{{ campo }}{% endfor %}
+  {{ form.q }}{{ form.ordine }}{{ form.stato }}{{ form.categoria }}{{ form.priorita }}{{ form.chi }}
+  <div class="input-group input-group-sm w-auto" title="Ticket aperti nel mese"><span class="input-group-text px-2">Mese</span>{{ form.mese }}</div>
+  <div class="input-group input-group-sm w-auto" title="Ticket aperti in un intervallo di date"><span class="input-group-text px-2">Dal</span>{{ form.dal }}<span class="input-group-text px-2">al</span>{{ form.al }}</div>
+  <button class="d-none" tabindex="-1" aria-hidden="true">Cerca</button>{# Invio nei campi: si applicano anche al cambio #}
+  <a class="btn btn-sm btn-outline-secondary" href="{% url 'ticket:lista' %}" title="Togli tutti i filtri" aria-label="Azzera i filtri">&times;</a>
+  {% if form.errors %}<div class="w-100 text-danger small">{% for campo in form %}{% for e in campo.errors %}{{ campo.label }}: {{ e }} {% endfor %}{% endfor %}</div>{% endif %}
 </form>
 <div id="tabella-ticket">{% include "ticket/_tabella.html" %}</div>
 {% endblock %}

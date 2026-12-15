@@ -94,15 +94,15 @@ class FiltriTicketForm(forms.Form):
     q = forms.CharField(
         required=False, label="Cerca", widget=forms.TextInput(attrs={"placeholder": "N°, titolo, testo…"})
     )
-    ordine = forms.CharField(required=False, label="Ordine", widget=forms.TextInput(attrs={"placeholder": "Numero"}))
+    ordine = forms.CharField(required=False, label="Ordine", widget=forms.TextInput(attrs={"placeholder": "Ordine"}))
     stato = forms.ChoiceField(required=False, choices=STATI_FILTRO, initial="aperti")
-    categoria = forms.ChoiceField(required=False, choices=[("", "Tutte"), *Categoria.choices])
-    priorita = forms.ChoiceField(required=False, label="Priorità", choices=[("", "Tutte"), *Priorita.choices])
+    categoria = forms.ChoiceField(required=False, choices=[("", "Categoria"), *Categoria.choices])
+    priorita = forms.ChoiceField(required=False, label="Priorità", choices=[("", "Priorità"), *Priorita.choices])
     chi = forms.ChoiceField(
         required=False,
         label="Di chi",
         choices=[
-            ("", "Tutti"),
+            ("", "Di tutti"),
             ("miei", "Assegnati a me"),
             ("aperti_da_me", "Aperti da me"),
             ("liberi", "Non assegnati"),
@@ -123,11 +123,29 @@ class FiltriTicketForm(forms.Form):
 
     def __init__(self, *args: Any, **kw: Any) -> None:
         super().__init__(*args, **kw)
-        for campo in self.fields.values():
+        # Filtri compatti su una riga: niente etichette sopra, le dicono segnaposto, prima voce e titolo.
+        larghezze = {
+            "q": "10rem",
+            "ordine": "5rem",
+            "stato": "7.5rem",
+            "categoria": "8rem",
+            "priorita": "7rem",
+            "chi": "8rem",
+            "mese": "8.5rem",
+            "dal": "8.25rem",
+            "al": "8.25rem",
+        }
+        for nome, campo in self.fields.items():
             sel = isinstance(campo.widget, forms.Select)
-            campo.widget.attrs.setdefault(
-                "class", "form-select form-select-sm" if sel else "form-control form-control-sm"
-            )
+            attrs = campo.widget.attrs
+            attrs.setdefault("class", "form-select form-select-sm" if sel else "form-control form-control-sm")
+            attrs.setdefault("aria-label", campo.label or nome)
+            attrs.setdefault("title", campo.label or nome)
+            if nome in larghezze:
+                attrs["style"] = f"width:{larghezze[nome]};flex:0 0 auto"
+        self.fields["q"].widget.attrs["placeholder"] = "Cerca n°, titolo, testo"
+        for nome in ("mese", "dal", "al"):
+            self.fields[nome].widget.attrs["class"] = "form-control"  # dentro un input-group-sm
 
     def filtra(self, qs: QuerySet[Ticket], utente: Any) -> tuple[QuerySet[Ticket], bool]:
         """(ticket filtrati, solo_in_ritardo): il ritardo dipende dalle ore, si filtra dopo il calcolo."""

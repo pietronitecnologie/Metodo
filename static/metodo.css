@@ -455,3 +455,10 @@ tr.dm-marcata .dm-marca, .card-agenda.dm-marcata .dm-marca { opacity: 1; filter:
 .dm-giustificativo { background: #e8f0fe; color: #2a5bb8; font-weight: 600; display: inline-flex; align-items: center; }
 .dm-giustificativo .btn-close { width: .5em; height: .5em; }
 .dm-cartellino tr.htmx-request { opacity: .6; }
+
+/* Filtri compatti dei ticket: una riga su schermo largo, campi a tutta larghezza sul telefono. */
+@media (max-width: 767.98px) {
+  .dm-filtri-ticket > input, .dm-filtri-ticket > select { flex: 1 1 40% !important; width: auto !important; min-width: 0; }
+  .dm-filtri-ticket > .input-group { flex: 1 1 100%; width: 100% !important; }
+  .dm-filtri-ticket > .input-group > input { flex: 1 1 auto !important; width: auto !important; min-width: 0; }
+}
