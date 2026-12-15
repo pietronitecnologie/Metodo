@@ -35,6 +35,7 @@ from .forms import (
 )
 from .models import (
     CAMPI_PERSONALI,
+    SIGLA_RICHIESTA,
     AccessoDocumento,
     AzioneAccesso,
     CategoriaDocumento,
@@ -235,7 +236,8 @@ def dipendente(request: HttpRequest, pk: int) -> HttpResponse:
         if azione == "dati":
             form = DipendenteForm(request.POST, instance=dip)
             if form.is_valid():
-                form.save()
+                with transaction.atomic():
+                    form.save()
                 messages.success(request, "Anagrafica salvata.")
                 return redirect(f"{dip.get_absolute_url()}?scheda=anagrafica")
         elif azione == "password":
@@ -283,7 +285,7 @@ def dipendente(request: HttpRequest, pk: int) -> HttpResponse:
             "dip": dip,
             "scheda": scheda,
             "form": form,
-            "campi_personali": [form[c] for c in CAMPI_PERSONALI],
+            "campi_personali": [form[c] for c in ("cognome", "nome", "matricola", *CAMPI_PERSONALI)],
             "campi_aziendali": [form[c] for c in CAMPI_AZIENDALI],
             "carica": carica,
             "scadenza_form": scadenza_form,
@@ -557,12 +559,26 @@ def tabelle(request: HttpRequest) -> HttpResponse:
                 nome=nome, defaults={"giorni_preavviso": int(giorni) if giorni.isdigit() else 30}
             )
             messages.success(request, f"Tipo di scadenza «{nome}» salvato.")
+        elif azione in ("elimina_categoria", "elimina_tipo"):
+            modello = CategoriaDocumento if azione == "elimina_categoria" else TipoScadenza
+            voce = get_object_or_404(modello.objects.annotate(usi=Count(_USI[modello])), pk=request.POST.get("pk"))
+            if voce.usi:
+                messages.error(request, f"«{voce}» è usata ({voce.usi}): non si può eliminare.")
+            else:
+                voce.delete()
+                messages.success(request, f"«{voce}» eliminata.")
         return redirect("personale:tabelle")
     return _render(
         request,
         "personale/tabelle.html",
-        {"categorie": CategoriaDocumento.objects.all(), "tipi": TipoScadenza.objects.all()},
+        {
+            "categorie": CategoriaDocumento.objects.annotate(usi=Count("documenti")),
+            "tipi": TipoScadenza.objects.annotate(usi=Count("scadenze")),
+        },
     )
+
+
+_USI = {CategoriaDocumento: "documenti", TipoScadenza: "scadenze"}
 
 
 # --------------------------------------------------------------------------------------------- calendario
@@ -767,4 +783,193 @@ def richiesta(request: HttpRequest, pk: int) -> HttpResponse:
             "url_cartellino": f"{reverse('timbrature:cartellino')}?lavoratore={r.dipendente.lavoratore_id}"
             f"&dal={r.dal:%Y-%m-%d}&al={r.ultimo_giorno:%Y-%m-%d}",
         },
+    )
+
+
+# --------------------------------------------------------------------------------------------- calendario ferie
+CHIAVE_IMPORT = "personale_import_ferie"
+MASSIMO_IMPORT = 2 * 1024 * 1024
+
+
+def _richieste_periodo(dal: dt.date, al: dt.date, stati: list[str], dipendente_id: str = "", reparto_id: str = ""):
+    qs = (
+        Richiesta.objects.filter(stato__in=stati, dal__lte=al)
+        .filter(Q(al__gte=dal) | Q(al=None, dal__gte=dal))
+        .select_related("dipendente__lavoratore", "causale")
+        .order_by("dal", "dipendente__lavoratore__cognome", "pk")
+    )
+    if dipendente_id.isdigit():
+        qs = qs.filter(dipendente_id=int(dipendente_id))
+    if reparto_id.isdigit():
+        qs = qs.filter(dipendente__lavoratore__reparto_id=int(reparto_id))
+    return qs
+
+
+def _filtri_ferie(request: HttpRequest) -> dict[str, Any]:
+    stato = request.GET.get("stato", "")
+    stati = {"attesa": [StatoRichiesta.IN_ATTESA], "approvate": [StatoRichiesta.APPROVATA]}.get(
+        stato, [StatoRichiesta.IN_ATTESA, StatoRichiesta.APPROVATA]
+    )
+    return {
+        "stato": stato,
+        "stati": stati,
+        "dipendente": request.GET.get("dipendente", ""),
+        "reparto": request.GET.get("reparto", ""),
+        "solo_con": request.GET.get("solo_con") == "1",
+    }
+
+
+@richiede_permesso(F.PERSONALE_RICHIESTE)
+def calendario_ferie(request: HttpRequest) -> HttpResponse:
+    """Tabellone del mese: una riga per dipendente, una colonna per giorno; richieste in attesa e approvate."""
+    from metodo.core.models import Reparto
+
+    mese = _mese(request)
+    fine = (mese + dt.timedelta(days=32)).replace(day=1) - dt.timedelta(days=1)
+    f = _filtri_ferie(request)
+    elenco = list(_richieste_periodo(mese, fine, f["stati"], f["dipendente"], f["reparto"]))
+    dipendenti = Dipendente.objects.filter(attivo=True).select_related("lavoratore")
+    if f["dipendente"].isdigit():
+        dipendenti = dipendenti.filter(pk=int(f["dipendente"]))
+    if f["reparto"].isdigit():
+        dipendenti = dipendenti.filter(lavoratore__reparto_id=int(f["reparto"]))
+    con_richieste = {r.dipendente_id for r in elenco}
+    if f["solo_con"]:
+        dipendenti = dipendenti.filter(pk__in=con_richieste)
+    giorni = [mese + dt.timedelta(days=i) for i in range((fine - mese).days + 1)]
+    oggi = timezone.localdate()
+    per_dip: dict[int, list[Richiesta]] = defaultdict(list)
+    for r in elenco:
+        per_dip[r.dipendente_id].append(r)
+    righe = []
+    for d in dipendenti.order_by("lavoratore__cognome", "lavoratore__nome", "pk"):
+        celle = []
+        for g in giorni:
+            voci = [r for r in per_dip.get(d.pk, []) if r.dal <= g <= r.ultimo_giorno]
+            if g.weekday() >= 5:
+                voci = [r for r in voci if r.tipo not in (TipoRichiesta.FERIE, TipoRichiesta.ASSENZA)]
+            celle.append({"giorno": g, "voci": voci, "festivo": g.weekday() >= 5, "oggi": g == oggi})
+        assenze = sum(1 for c in celle if any(r.stato == StatoRichiesta.APPROVATA for r in c["voci"]))
+        righe.append({"d": d, "celle": celle, "giorni_assenza": assenze})
+    # Quanti assenti per giorno (approvate), per vedere a colpo d'occhio i giorni scoperti.
+    assenti = [
+        sum(1 for riga in righe if any(r.stato == "APP" for r in riga["celle"][i]["voci"])) for i in range(len(giorni))
+    ]
+    precedente = (mese - dt.timedelta(days=1)).replace(day=1)
+    successivo = (mese + dt.timedelta(days=32)).replace(day=1)
+    in_attesa = [r for r in elenco if r.in_attesa]
+    return _render(
+        request,
+        "personale/calendario_ferie.html",
+        {
+            "giorni": [
+                {"g": g, "festivo": g.weekday() >= 5, "oggi": g == oggi, "assenti": n}
+                for g, n in zip(giorni, assenti, strict=True)
+            ],
+            "righe": righe,
+            "in_attesa": in_attesa,
+            "nome_mese": f"{MESI[mese.month]} {mese.year}",
+            "mese": mese,
+            "precedente": f"{precedente:%Y-%m}",
+            "successivo": f"{successivo:%Y-%m}",
+            "corrente": f"{oggi:%Y-%m}",
+            "f": f,
+            "legenda": [(v, TipoRichiesta(k).label) for k, v in SIGLA_RICHIESTA.items()],
+            "tutti_dipendenti": Dipendente.objects.filter(attivo=True)
+            .select_related("lavoratore")
+            .order_by("lavoratore__cognome", "lavoratore__nome", "pk"),
+            "reparti": Reparto.objects.filter(pk__in=Lavoratore.objects.values("reparto")).order_by("nome"),
+        },
+    )
+
+
+@require_POST
+@richiede_permesso(F.PERSONALE_RICHIESTE)
+def richiesta_decidi(request: HttpRequest, pk: int) -> HttpResponse:
+    """Approvazione rapida dal calendario (causale e ore richieste); per respingere serve la nota."""
+    r = get_object_or_404(Richiesta, pk=pk)
+    try:
+        if request.POST.get("azione") == "approva":
+            richieste.approva(r, request.user, risposta=request.POST.get("risposta", ""))
+            messages.success(request, f"Approvata: {r.dipendente.lavoratore} · {r.get_tipo_display()} {r.periodo}.")
+        else:
+            richieste.respingi(r, request.user, request.POST.get("risposta", ""))
+            messages.success(request, f"Respinta: {r.dipendente.lavoratore} · {r.get_tipo_display()} {r.periodo}.")
+    except servizi.OperazioneNonValida as exc:
+        messages.error(request, str(exc))
+    indietro = request.POST.get("indietro", "")
+    if indietro.startswith("/") and not indietro.startswith("//"):
+        return redirect(indietro)
+    return redirect("personale:calendario_ferie")
+
+
+@richiede_permesso(F.PERSONALE_RICHIESTE)
+def ferie_excel(request: HttpRequest) -> HttpResponse:
+    from .ferie_excel import esporta, modello
+
+    if request.GET.get("modello") == "1":
+        contenuto, nome = modello(), "modello-ferie-permessi.xlsx"
+    else:
+        f = _filtri_ferie(request)
+        dal = _data(request.GET.get("dal")) or _mese(request)
+        al = _data(request.GET.get("al")) or ((dal + dt.timedelta(days=32)).replace(day=1) - dt.timedelta(days=1))
+        al = min(max(al, dal), dal + dt.timedelta(days=400))
+        elenco = list(_richieste_periodo(dal, al, f["stati"], f["dipendente"], f["reparto"]))
+        dipendenti = Dipendente.objects.filter(attivo=True).select_related("lavoratore")
+        if f["dipendente"].isdigit():
+            dipendenti = dipendenti.filter(pk=int(f["dipendente"]))
+        if f["reparto"].isdigit():
+            dipendenti = dipendenti.filter(lavoratore__reparto_id=int(f["reparto"]))
+        dipendenti = list(dipendenti.order_by("lavoratore__cognome", "lavoratore__nome", "pk"))
+        contenuto, nome = esporta(elenco, dal, al, dipendenti), f"ferie-permessi-{dal:%Y%m%d}-{al:%Y%m%d}.xlsx"
+    r = HttpResponse(contenuto, content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    r["Content-Disposition"] = f'attachment; filename="{nome}"'
+    return r
+
+
+@richiede_permesso(F.PERSONALE_RICHIESTE)
+@require_http_methods(["GET", "POST"])
+def ferie_importa(request: HttpRequest) -> HttpResponse:
+    """Importazione da Excel in due passi: anteprima con gli errori riga per riga, poi conferma."""
+    import base64
+
+    from .ferie_excel import importa, leggi
+
+    righe = []
+    nome_file = ""
+    if request.method == "POST":
+        try:
+            if request.POST.get("conferma") == "1":
+                salvato = request.session.get(CHIAVE_IMPORT)
+                if not salvato:
+                    raise servizi.OperazioneNonValida("Anteprima scaduta: carica di nuovo il file.")
+                righe = leggi(base64.b64decode(salvato["dati"]))
+                conti = importa(righe, request.user)
+                request.session.pop(CHIAVE_IMPORT, None)
+                messages.success(
+                    request,
+                    f"Importate {conti['create']} richieste ({conti['approvate']} approvate e registrate nel "
+                    f"cartellino); saltate {conti['saltate']}, con errori {conti['errori']}.",
+                )
+                errate = [r for r in righe if r.errore]
+                if not errate:
+                    return redirect("personale:calendario_ferie")
+                righe, nome_file = errate, salvato["nome"]
+            else:
+                f = request.FILES.get("file")
+                if f is None:
+                    raise servizi.OperazioneNonValida("Scegli il file Excel.")
+                if f.size > MASSIMO_IMPORT:
+                    raise servizi.OperazioneNonValida("File troppo grande (massimo 2 MB).")
+                dati = f.read()
+                righe = leggi(dati)
+                nome_file = f.name
+                request.session[CHIAVE_IMPORT] = {"nome": f.name, "dati": base64.b64encode(dati).decode()}
+        except servizi.OperazioneNonValida as exc:
+            messages.error(request, str(exc))
+    valide = [r for r in righe if r.ok and not r.avviso]
+    return _render(
+        request,
+        "personale/ferie_importa.html",
+        {"righe": righe, "valide": valide, "nome_file": nome_file, "confermato": request.POST.get("conferma") == "1"},
     )

@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block titolo %}Importa ferie e permessi{% endblock %}
+{% block contenuto %}
+<div class="d-flex flex-wrap align-items-center gap-2 mb-2"><h1 class="h4 me-auto mb-0">Importa ferie e permessi da Excel</h1>
+  <a class="btn btn-sm btn-outline-secondary" href="{% url 'personale:ferie_excel' %}?modello=1">Scarica il modello</a></div>
+{% include "personale/_schede.html" with attiva="ferie" %}
+<p class="small text-muted">Colonne: Matricola, Tipo, Dal (obbligatorie), Al, Ora, Manca (Entrata/Uscita), Ore, Causale (codice, es. FER, ROL), Stato, Motivazione, Risposta —
+le stesse del foglio «Richieste» esportato. Stato <strong>Approvata</strong>: la richiesta viene anche approvata e scritta nel cartellino; vuoto o <strong>In attesa</strong>: resta da approvare.
+Le righe già presenti (stesso dipendente, tipo e date) vengono saltate.</p>
+<form method="post" enctype="multipart/form-data" class="card card-body d-flex flex-row flex-wrap gap-2 align-items-center mb-3" style="max-width:40rem">{% csrf_token %}
+  <input class="form-control form-control-sm" style="width:auto" type="file" name="file" accept=".xlsx" required>
+  <button class="btn btn-sm btn-primary">Anteprima</button></form>
+{% if righe %}
+<div class="d-flex flex-wrap align-items-center gap-2 mb-2"><strong class="me-auto">{% if confermato %}Righe non importate{% else %}{{ nome_file }}: {{ valide|length }} righe da importare su {{ righe|length }}{% endif %}</strong>
+  {% if valide and not confermato %}<form method="post" class="m-0">{% csrf_token %}<input type="hidden" name="conferma" value="1"><button class="btn btn-sm btn-success">Importa {{ valide|length }} righe</button></form>{% endif %}</div>
+<div class="table-responsive"><table data-dm-ordina="no" data-dm-schede="no" class="table table-sm bg-white small align-middle">
+  <thead><tr><th>Riga</th><th>Dipendente</th><th>Tipo</th><th>Dal</th><th>Al</th><th>Ora</th><th>Ore</th><th>Causale</th><th>Stato</th><th>Esito</th></tr></thead>
+  <tbody>{% for r in righe %}<tr class="{% if r.errore %}table-danger{% elif r.avviso %}table-secondary{% endif %}">
+    <td>{{ r.numero }}</td><td>{% if r.dipendente %}{{ r.dipendente.lavoratore }}{% else %}{{ r.valori.Matricola|default:"" }}{% endif %}</td>
+    <td>{{ r.valori.Tipo|default:"" }}</td><td>{{ r.dati.dal|date:"d/m/Y" }}</td><td>{{ r.dati.al|date:"d/m/Y" }}</td><td>{{ r.dati.ora|time:"H:i" }}</td><td>{{ r.dati.ore }}</td><td>{{ r.dati.causale.codice|default:"" }}</td>
+    <td>{% if r.approvata %}Approvata{% else %}In attesa{% endif %}</td>
+    <td>{% if r.errore %}<span class="text-danger">{{ r.errore }}</span>{% elif r.avviso %}{{ r.avviso }}{% else %}<span class="text-success">ok</span>{% endif %}</td></tr>{% endfor %}</tbody>
+</table></div>
+{% endif %}
+{% endblock %}

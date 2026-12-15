@@ -886,8 +886,12 @@ in **Utenti e permessi**, sezione *Risorse umane*:
 **Risorse umane → Dipendenti**. Un dipendente è sempre un **lavoratore** delle Timbrature (stessa matricola);
 non tutti i lavoratori devono essere dipendenti.
 
-- **Nuovo dipendente**: da un lavoratore esistente oppure creando insieme lavoratore e dipendente (nome,
+- **Nuovo dipendente**: da un lavoratore esistente (l'elenco mostra solo gli attivi; *Mostra anche i lavoratori
+  non attivi* li aggiunge; nome, cognome e matricola si prendono dal lavoratore) oppure creando insieme lavoratore e dipendente (nome,
   cognome, matricola). **Importa dai lavoratori** crea in un colpo i dipendenti di tutti i lavoratori attivi con matricola.
+- Nella scheda *Anagrafica* si correggono anche **nome, cognome e matricola**: sono quelli del lavoratore, quindi
+  cambiano anche nelle Timbrature; la matricola deve restare unica ed è quella con cui il dipendente entra nel
+  portale.
 - La scheda del dipendente ha tre schede: **Anagrafica** (dati personali e dati aziendali), **Documenti**,
   **Scadenze**.
 - **Password del portale**: dalla scheda *Anagrafica* si genera una **password temporanea** da consegnare al
@@ -941,6 +945,23 @@ giustificativi** (di base quelle *in attesa*) e nel cruscotto.
 - In Configurazione → Risorse umane: gli indirizzi avvisati di ogni nuova richiesta e l'email al dipendente con
   l'esito (disattivata di base).
 
+### Calendario ferie e permessi
+
+**Risorse umane → Calendario ferie e permessi** (stesso permesso delle richieste): un tabellone del mese con
+una riga per dipendente e una colonna per giorno.
+
+- Ogni cella mostra la sigla della richiesta: **F** ferie, **P** permesso, **A** assenza, **U** uscita
+  anticipata, **E** entrata posticipata, **T** mancata timbratura. In giallo con **?** quelle in attesa, colorate
+  quelle approvate; un clic apre la richiesta.
+- In fondo, la riga **Assenti** conta i dipendenti assenti (approvati) per ogni giorno.
+- Filtri: stato (in attesa e/o approvate), reparto, dipendente, *solo chi ha richieste*.
+- Sotto il tabellone, **Da approvare in questo mese**: si approva o si respinge (con nota) senza uscire.
+- **Esporta Excel**: il foglio *Richieste* (una riga per richiesta) e il foglio *Tabellone*.
+- **Importa da Excel**: si carica un file con le colonne del foglio *Richieste* (c'è anche il **modello**
+  vuoto). Prima si vede l'anteprima con l'esito di ogni riga, poi si conferma. Le righe con stato
+  *Approvata* vengono anche approvate e scritte nel cartellino; quelle già presenti si saltano. Le richieste
+  importate risultano inserite dall'ufficio.
+
 ### Calendario amministrativo
 
 **Risorse umane → Calendario**: vista mensile con gli **eventi** inseriti dall'amministrazione (riunioni,
@@ -950,7 +971,7 @@ solo per chi gestisce il personale; si possono nascondere).
 ### Tabelle
 
 **Risorse umane → Tabelle**: categorie di documento (visibili o no al dipendente) e tipi di scadenza con i
-giorni di preavviso.
+giorni di preavviso. Quelli mai usati (nessun documento o scadenza) si possono **eliminare**.
 
 ### Portale del dipendente
 

@@ -190,3 +190,63 @@ def test_richieste_di_un_altro_non_si_toccano(client, portale, mario):
 def test_portale_senza_accesso(client):
     for nome in ("portale:timbrature", "portale:richieste"):
         assert client.get(reverse(nome)).url == reverse("portale:accedi")
+
+
+def test_calendario_ferie_approvazione_ed_excel(client, portale, mario, ufficio):
+    import io
+
+    from openpyxl import Workbook, load_workbook
+
+    lun = timezone.localdate() + dt.timedelta(days=7 - timezone.localdate().weekday())
+    portale.post(
+        reverse("portale:richieste"),
+        {"tipo": "FER", "dal": lun.isoformat(), "al": (lun + dt.timedelta(days=2)).isoformat()},
+    )
+    rich = Richiesta.objects.get()
+    client.force_login(ufficio)
+    url = reverse("personale:calendario_ferie") + f"?mese={lun:%Y-%m}"
+    html = client.get(url).content.decode()
+    assert "Rossi Mario" in html and "F?" in html and "Da approvare in questo mese (1)" in html
+    # Approvazione dal calendario
+    r = client.post(reverse("personale:richiesta_decidi", args=[rich.pk]), {"azione": "approva", "indietro": url})
+    assert r.status_code == 302 and r.url == url
+    rich.refresh_from_db()
+    assert rich.stato == StatoRichiesta.APPROVATA and Giustificativo.objects.count() == 3
+    html = client.get(url).content.decode()
+    assert "F?" not in html and "dm-ok" in html
+    # Esportazione: foglio importabile + tabellone
+    r = client.get(reverse("personale:ferie_excel") + f"?mese={lun:%Y-%m}")
+    wb = load_workbook(io.BytesIO(r.content))
+    assert wb.sheetnames == ["Richieste", "Tabellone"]
+    righe = list(wb["Richieste"].iter_rows(values_only=True))
+    assert righe[0][:5] == ("Matricola", "Cognome", "Nome", "Tipo", "Dal") and righe[1][0] == "00123"
+    assert righe[1][10] == "Approvata"
+    assert client.get(reverse("personale:ferie_excel") + "?modello=1").status_code == 200
+    # Importazione: anteprima, poi conferma
+    nuovo = Workbook()
+    ws = nuovo.active
+    ws.title = "Richieste"
+    ws.append(["Matricola", "Tipo", "Dal", "Al", "Ore", "Causale", "Stato"])
+    ws.append(["123", "Permesso a ore", lun + dt.timedelta(days=3), None, 2, "ROL", "Approvata"])  # zeri tolti
+    ws.append(["00123", "F", "01/03/2020", "03/03/2020", None, "", ""])  # passato: dall'ufficio si può
+    ws.append(["999", "Ferie", lun, None, None, "", ""])  # matricola sconosciuta
+    ws.append(["00123", "Ferie", lun, lun + dt.timedelta(days=2), None, "FER", "Approvata"])  # già presente
+    ws.append(["00123", "Boh", lun, None, None, "", ""])  # tipo sconosciuto
+    buf = io.BytesIO()
+    nuovo.save(buf)
+    buf.seek(0)
+    buf.name = "ferie.xlsx"
+    html = client.post(reverse("personale:ferie_importa"), {"file": buf}).content.decode()
+    assert "2 righe da importare su 5" in html and "nessun dipendente con matricola 999" in html
+    assert "già presente" in html and "tipo sconosciuto" in html and Richiesta.objects.count() == 1
+    r = client.post(reverse("personale:ferie_importa"), {"conferma": "1"})
+    assert Richiesta.objects.count() == 3
+    per = Richiesta.objects.get(tipo="PER")
+    assert per.stato == StatoRichiesta.APPROVATA and per.inserita_da == ufficio
+    assert Giustificativo.objects.filter(causale__codice="ROL", ore=Decimal("2.00")).exists()
+    vecchie = Richiesta.objects.get(dal=dt.date(2020, 3, 1))
+    assert vecchie.in_attesa and vecchie.al == dt.date(2020, 3, 3)
+    # Senza il permesso: niente
+    client.force_login(User.objects.create_superuser("root"))
+    assert client.get(reverse("personale:calendario_ferie")).status_code == 403
+    assert client.get(reverse("personale:ferie_excel")).status_code == 403

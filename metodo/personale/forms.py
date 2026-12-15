@@ -33,6 +33,13 @@ ORA = forms.TimeInput(attrs={"type": "time"}, format="%H:%M")
 
 
 class DipendenteForm(forms.ModelForm):
+    """Anagrafica del dipendente. Nome, cognome e matricola sono del suo lavoratore: salvando si aggiornano lì
+    (valgono anche nelle timbrature) e la matricola resta unica."""
+
+    nome = forms.CharField(label="nome", max_length=60)
+    cognome = forms.CharField(label="cognome", max_length=60)
+    matricola = forms.CharField(label="matricola", max_length=30, help_text="È anche l'accesso al portale.")
+
     class Meta:
         model = Dipendente
         fields = [
@@ -66,7 +73,33 @@ class DipendenteForm(forms.ModelForm):
 
     def __init__(self, *args: Any, **kw: Any) -> None:
         super().__init__(*args, **kw)
+        lav = self.instance.lavoratore if self.instance.pk else None
+        if lav is not None:
+            for campo in ("nome", "cognome", "matricola"):
+                self.fields[campo].initial = getattr(lav, campo)
         _stile(self)
+
+    def clean_nome(self) -> str:
+        return self.cleaned_data["nome"].strip()
+
+    def clean_cognome(self) -> str:
+        return self.cleaned_data["cognome"].strip()
+
+    def clean_matricola(self) -> str:
+        matricola = self.cleaned_data["matricola"].strip()
+        lav = self.instance.lavoratore
+        if Dipendente.objects.filter(matricola__iexact=matricola).exclude(pk=self.instance.pk).exists():
+            raise forms.ValidationError(f"La matricola {matricola} è già di un altro dipendente.")
+        altri = Lavoratore.objects.filter(committente_id=lav.committente_id, matricola__iexact=matricola)
+        if altri.exclude(pk=lav.pk).exists():
+            raise forms.ValidationError(f"La matricola {matricola} è già di un altro lavoratore.")
+        return matricola
+
+    def save(self, commit: bool = True) -> Dipendente:
+        lav = self.instance.lavoratore
+        lav.nome, lav.cognome, lav.matricola = (self.cleaned_data[c] for c in ("nome", "cognome", "matricola"))
+        lav.save()  # il segnale aggiorna la matricola del dipendente
+        return super().save(commit)
 
     def clean_codice_fiscale(self) -> str:
         return (self.cleaned_data.get("codice_fiscale") or "").strip().upper()

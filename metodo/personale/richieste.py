@@ -60,8 +60,11 @@ def giorni_feriali(dal: dt.date, al: dt.date) -> list[dt.date]:
 
 
 @transaction.atomic
-def crea(dipendente: Dipendente, dati: dict[str, Any]) -> Richiesta:
-    """Nuova richiesta dal portale; ``dati`` già convertiti (date, ore) dal form."""
+def crea(dipendente: Dipendente, dati: dict[str, Any], *, ufficio: Any = None) -> Richiesta:
+    """Nuova richiesta dal portale; ``dati`` già convertiti (date, ore) dal form.
+
+    Con ``ufficio`` (l'utente che importa o inserisce) non valgono il limite sui giorni passati né la motivazione
+    obbligatoria, e non parte l'avviso all'ufficio."""
     tipo = dati.get("tipo")
     if tipo not in T.values:
         raise OperazioneNonValida("Scegli il tipo di richiesta.")
@@ -69,10 +72,10 @@ def crea(dipendente: Dipendente, dati: dict[str, Any]) -> Richiesta:
     if dal is None:
         raise OperazioneNonValida("Indica il giorno.")
     oggi = timezone.localdate()
-    if dal < oggi - dt.timedelta(days=INDIETRO):
+    if ufficio is None and dal < oggi - dt.timedelta(days=INDIETRO):
         raise OperazioneNonValida(f"Non si possono fare richieste per più di {INDIETRO} giorni fa.")
     motivazione = (dati.get("motivazione") or "").strip()[:500]
-    r = Richiesta(dipendente=dipendente, tipo=tipo, dal=dal, motivazione=motivazione)
+    r = Richiesta(dipendente=dipendente, tipo=tipo, dal=dal, motivazione=motivazione, inserita_da=ufficio)
     if tipo in CON_PERIODO:
         al = dati.get("al") or dal
         if al < dal:
@@ -93,21 +96,27 @@ def crea(dipendente: Dipendente, dati: dict[str, Any]) -> Richiesta:
         r.ora, r.verso = dati["ora"], dati["verso"]
         if _momento(dal, r.ora) > timezone.now():
             raise OperazioneNonValida("Una timbratura mancante non può essere nel futuro.")
-        if not motivazione:
+        if not motivazione and ufficio is None:
             raise OperazioneNonValida("Spiega perché manca la timbratura.")
-    if tipo == T.ASSENZA and not dati.get("causale") and not motivazione:
+    if tipo == T.ASSENZA and not dati.get("causale") and not motivazione and ufficio is None:
         raise OperazioneNonValida("Indica il motivo dell'assenza.")
     causale = dati.get("causale")
     if causale is None and tipo in CAUSALE_PROPOSTA:
         causale = Causale.objects.filter(codice=CAUSALE_PROPOSTA[tipo], attiva=True).first()
     r.causale = causale
     doppia = Richiesta.objects.filter(
-        dipendente=dipendente, tipo=tipo, dal=r.dal, al=r.al, ora=r.ora, stato=StatoRichiesta.IN_ATTESA
+        dipendente=dipendente,
+        tipo=tipo,
+        dal=r.dal,
+        al=r.al,
+        ora=r.ora,
+        stato__in=[StatoRichiesta.IN_ATTESA, StatoRichiesta.APPROVATA],
     )
     if doppia.exists():
-        raise OperazioneNonValida("Hai già una richiesta uguale in attesa.")
+        raise OperazioneNonValida("Esiste già una richiesta uguale (in attesa o approvata).")
     r.save()
-    _avvisa_amministrazione(r)
+    if ufficio is None:
+        _avvisa_amministrazione(r)
     return r
 
 

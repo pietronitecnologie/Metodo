@@ -340,3 +340,47 @@ def test_portale_senza_accesso_rimanda_al_login_del_portale(client, db, nome):
     client.force_login(User.objects.create_superuser("capo"))
     r = client.get(reverse(nome))
     assert r.status_code == 302 and r["Location"].startswith(reverse("portale:accedi"))
+
+
+def test_modifica_nome_cognome_matricola(client, hr, mario):
+    Lavoratore.objects.create(nome="A", cognome="B", matricola="555")
+    altro = servizi.crea_dipendente(Lavoratore.objects.create(nome="C", cognome="D", matricola="556"))
+    base = {
+        "azione": "dati",
+        "nome": "Mario Luigi",
+        "cognome": "Rossi Bianchi",
+        "matricola": "00999",
+        "attivo": "on",
+        "tipo_contratto": "IND",
+    }
+    html = client.get(mario.get_absolute_url()).content.decode()
+    assert 'name="matricola"' in html and 'value="00123"' in html
+    for doppia in ("555", altro.matricola):  # di un altro lavoratore o dipendente
+        r = client.post(mario.get_absolute_url(), {**base, "matricola": doppia})
+        assert r.status_code == 200 and "è già di un altro" in r.content.decode()
+    r = client.post(mario.get_absolute_url(), base)
+    assert r.status_code == 302
+    mario.refresh_from_db()
+    assert (mario.lavoratore.nome, mario.lavoratore.cognome, mario.lavoratore.matricola) == (
+        "Mario Luigi",
+        "Rossi Bianchi",
+        "00999",
+    )
+    assert mario.matricola == "00999" and mario.codice_fiscale == "RSSMRA80A01H501U"  # gli altri dati restano
+
+
+def test_elimina_categorie_e_tipi_non_usati(client, hr, mario, settings, tmp_path):
+    settings.MEDIA_ROOT = tmp_path
+    nuova = CategoriaDocumento.objects.create(nome="Prova")
+    usata = _cedolino()
+    servizi.carica_documento(mario, usata, "nov.pdf", PDF, utente=hr)
+    tipo = TipoScadenza.objects.create(nome="Nuovo tipo")
+    url = reverse("personale:tabelle")
+    html = client.get(url).content.decode()
+    assert 'value="elimina_categoria"' in html and 'value="elimina_tipo"' in html
+    client.post(url, {"azione": "elimina_categoria", "pk": usata.pk})
+    assert CategoriaDocumento.objects.filter(pk=usata.pk).exists()  # usata: resta
+    client.post(url, {"azione": "elimina_categoria", "pk": nuova.pk})
+    client.post(url, {"azione": "elimina_tipo", "pk": tipo.pk})
+    assert not CategoriaDocumento.objects.filter(pk=nuova.pk).exists()
+    assert not TipoScadenza.objects.filter(pk=tipo.pk).exists()

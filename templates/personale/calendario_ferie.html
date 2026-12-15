@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block titolo %}Calendario ferie e permessi{% endblock %}
+{% block contenuto %}
+<div class="d-flex flex-wrap align-items-center gap-2 mb-2"><h1 class="h4 me-auto mb-0">Calendario ferie e permessi</h1>
+  <a class="btn btn-sm btn-outline-success" href="{% url 'personale:ferie_excel' %}?mese={{ mese|date:'Y-m' }}&stato={{ f.stato }}&dipendente={{ f.dipendente }}&reparto={{ f.reparto }}">Esporta Excel</a>
+  <a class="btn btn-sm btn-outline-secondary" href="{% url 'personale:ferie_importa' %}">Importa da Excel</a></div>
+{% include "personale/_schede.html" with attiva="ferie" %}
+<div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+  <div class="btn-group btn-group-sm"><a class="btn btn-outline-secondary" href="?mese={{ precedente }}&stato={{ f.stato }}&dipendente={{ f.dipendente }}&reparto={{ f.reparto }}{% if f.solo_con %}&solo_con=1{% endif %}" aria-label="Mese precedente">‹</a>
+    <a class="btn btn-outline-secondary" href="?mese={{ corrente }}&stato={{ f.stato }}&dipendente={{ f.dipendente }}&reparto={{ f.reparto }}{% if f.solo_con %}&solo_con=1{% endif %}">Oggi</a>
+    <a class="btn btn-outline-secondary" href="?mese={{ successivo }}&stato={{ f.stato }}&dipendente={{ f.dipendente }}&reparto={{ f.reparto }}{% if f.solo_con %}&solo_con=1{% endif %}" aria-label="Mese successivo">›</a></div>
+  <strong class="me-auto">{{ nome_mese }}</strong>
+  <form method="get" class="d-flex flex-wrap gap-1 align-items-center"><input type="hidden" name="mese" value="{{ mese|date:'Y-m' }}">
+    <select class="form-select form-select-sm w-auto" name="stato" onchange="this.form.submit()"><option value="">In attesa e approvate</option><option value="attesa" {% if f.stato == 'attesa' %}selected{% endif %}>Solo in attesa</option><option value="approvate" {% if f.stato == 'approvate' %}selected{% endif %}>Solo approvate</option></select>
+    {% if reparti %}<select class="form-select form-select-sm w-auto" name="reparto" onchange="this.form.submit()"><option value="">Tutti i reparti</option>{% for r in reparti %}<option value="{{ r.pk }}" {% if f.reparto == r.pk|stringformat:'s' %}selected{% endif %}>{{ r.nome }}</option>{% endfor %}</select>{% endif %}
+    <select class="form-select form-select-sm w-auto" name="dipendente" onchange="this.form.submit()"><option value="">Tutti i dipendenti</option>{% for d in tutti_dipendenti %}<option value="{{ d.pk }}" {% if f.dipendente == d.pk|stringformat:'s' %}selected{% endif %}>{{ d.lavoratore }}</option>{% endfor %}</select>
+    <label class="small text-nowrap"><input type="checkbox" name="solo_con" value="1" {% if f.solo_con %}checked{% endif %} onchange="this.form.submit()"> solo chi ha richieste</label>
+  </form>
+</div>
+<div class="table-responsive border rounded bg-white mb-2" style="max-height:70vh">
+<table data-dm-ordina="no" data-dm-schede="no" class="table table-sm table-bordered mb-0 small dm-ferie">
+  <thead><tr><th class="dm-ferie-nome">Dipendente</th>{% for c in giorni %}<th class="text-center {% if c.festivo %}dm-festivo{% endif %} {% if c.oggi %}dm-oggi{% endif %}">{{ c.g|date:"D"|slice:":2" }}<br>{{ c.g.day }}</th>{% endfor %}<th class="text-end" title="Giorni con assenze approvate">gg</th></tr></thead>
+  <tbody>{% for riga in righe %}<tr><th class="dm-ferie-nome fw-normal text-nowrap"><a href="{% url 'personale:richieste' %}?stato=&dipendente={{ riga.d.pk }}">{{ riga.d.lavoratore }}</a></th>
+    {% for c in riga.celle %}<td class="text-center p-0 {% if c.festivo %}dm-festivo{% endif %} {% if c.oggi %}dm-oggi{% endif %}">{% for r in c.voci %}<a class="d-block dm-voce {% if r.in_attesa %}dm-attesa{% else %}dm-ok dm-t-{{ r.tipo }}{% endif %}" href="{{ r.get_absolute_url }}" title="{{ r.get_tipo_display }} · {{ r.periodo }}{% if r.ore %} · {{ r.ore|floatformat:2 }} h{% endif %} · {{ r.get_stato_display }}{% if r.motivazione %} · {{ r.motivazione }}{% endif %}">{{ r.sigla }}{% if r.in_attesa %}?{% endif %}</a>{% endfor %}</td>{% endfor %}
+    <td class="text-end">{{ riga.giorni_assenza|default:"" }}</td></tr>
+  {% empty %}<tr><td colspan="40" class="text-muted text-center py-3">Nessun dipendente.</td></tr>{% endfor %}</tbody>
+  <tfoot><tr class="text-muted"><th class="dm-ferie-nome fw-normal">Assenti</th>{% for c in giorni %}<td class="text-center {% if c.festivo %}dm-festivo{% endif %}">{{ c.assenti|default:"" }}</td>{% endfor %}<td></td></tr></tfoot>
+</table></div>
+<div class="small text-muted mb-3">{% for s, nome in legenda %}<span class="me-2"><strong>{{ s }}</strong> {{ nome }}</span>{% endfor %}<span class="me-2"><span class="dm-voce dm-attesa px-1">?</span> in attesa</span><span><span class="dm-voce dm-ok px-1">F</span> approvata</span></div>
+<div class="card"><div class="card-header"><strong>Da approvare in questo mese ({{ in_attesa|length }})</strong></div>
+<ul class="list-group list-group-flush small">{% for r in in_attesa %}<li class="list-group-item">
+  <div class="d-flex flex-wrap align-items-center gap-2">
+    <a class="me-auto" href="{{ r.get_absolute_url }}"><strong>{{ r.dipendente.lavoratore }}</strong> · {{ r.get_tipo_display }} · {{ r.periodo }}{% if r.ore %} · {{ r.ore|floatformat:2 }} h{% endif %}{% if r.causale %} · {{ r.causale.codice }}{% endif %}</a>
+    <form method="post" action="{% url 'personale:richiesta_decidi' r.pk %}" class="d-flex gap-1 m-0">{% csrf_token %}<input type="hidden" name="indietro" value="{{ request.get_full_path }}">
+      <input class="form-control form-control-sm" style="width:14rem" name="risposta" placeholder="Nota (obbligatoria per respingere)" maxlength="300">
+      <button class="btn btn-sm btn-success" name="azione" value="approva">Approva</button>
+      <button class="btn btn-sm btn-outline-danger" name="azione" value="respingi">Respingi</button></form>
+  </div>{% if r.motivazione %}<div class="text-muted">{{ r.motivazione }}</div>{% endif %}</li>
+{% empty %}<li class="list-group-item text-muted">Nessuna richiesta in attesa.</li>{% endfor %}</ul></div>
+<style>
+  .dm-ferie th, .dm-ferie td { min-width: 1.9rem; }
+  .dm-ferie .dm-ferie-nome { position: sticky; left: 0; background: var(--bs-body-bg); z-index: 2; min-width: 11rem; }
+  .dm-ferie thead th { position: sticky; top: 0; background: var(--bs-body-bg); z-index: 3; }
+  .dm-ferie thead th.dm-ferie-nome { z-index: 4; }
+  .dm-ferie .dm-festivo { background: var(--bs-secondary-bg); }
+  .dm-ferie .dm-oggi { box-shadow: inset 0 0 0 2px var(--bs-primary); }
+  .dm-voce { text-decoration: none; font-weight: 600; border-radius: .2rem; line-height: 1.6; }
+  .dm-ok { background: var(--bs-success-bg-subtle); color: var(--bs-success-text-emphasis); }
+  .dm-ok.dm-t-PER, .dm-ok.dm-t-USC, .dm-ok.dm-t-ENT { background: var(--bs-info-bg-subtle); color: var(--bs-info-text-emphasis); }
+  .dm-ok.dm-t-ASS { background: var(--bs-danger-bg-subtle); color: var(--bs-danger-text-emphasis); }
+  .dm-ok.dm-t-MAN { background: var(--bs-secondary-bg); color: var(--bs-body-color); }
+  .dm-attesa { background: var(--bs-warning-bg-subtle); color: var(--bs-warning-text-emphasis); outline: 1px dashed var(--bs-warning); }
+</style>
+{% endblock %}

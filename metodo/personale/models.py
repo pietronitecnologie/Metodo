@@ -294,6 +294,16 @@ class TipoRichiesta(models.TextChoices):
     ENTRATA = "ENT", "Entrata posticipata"
 
 
+SIGLA_RICHIESTA = {
+    TipoRichiesta.FERIE: "F",
+    TipoRichiesta.PERMESSO: "P",
+    TipoRichiesta.ASSENZA: "A",
+    TipoRichiesta.MANCATA: "T",
+    TipoRichiesta.USCITA: "U",
+    TipoRichiesta.ENTRATA: "E",
+}
+
+
 class StatoRichiesta(models.TextChoices):
     IN_ATTESA = "ATT", "In attesa"
     APPROVATA = "APP", "Approvata"
@@ -327,6 +337,14 @@ class Richiesta(models.Model):
         "stato", max_length=3, choices=StatoRichiesta.choices, default=StatoRichiesta.IN_ATTESA, db_index=True
     )
     creata_il = models.DateTimeField("inviata il", auto_now_add=True)
+    inserita_da = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        help_text="Vuoto: inviata dal dipendente dal portale; altrimenti inserita o importata dall'ufficio.",
+    )
     decisa_il = models.DateTimeField("decisa il", null=True, blank=True)
     decisa_da = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
@@ -363,3 +381,8 @@ class Richiesta(models.Model):
     @property
     def in_attesa(self) -> bool:
         return self.stato == StatoRichiesta.IN_ATTESA
+
+    @property
+    def sigla(self) -> str:
+        """Lettera del tabellone ferie (F, P, A, T, U, E)."""
+        return SIGLA_RICHIESTA.get(self.tipo, "?")
