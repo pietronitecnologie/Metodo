@@ -6,11 +6,15 @@ from django.db import migrations, models
 
 
 def dal_ordine(apps, schema_editor):
-    """I ticket con un ordine passano al cliente dell'ordine; gli altri restano al predefinito."""
+    """I ticket con un ordine passano al cliente dell'ordine; gli altri restano al predefinito.
+
+    Un solo UPDATE con sottoquery correlata sulla chiave dell'ordine: veloce anche con molti ordini."""
+    from django.db.models import OuterRef, Subquery
+
     Ticket = apps.get_model("ticket", "Ticket")
     Ordine = apps.get_model("ordini", "Ordine")
-    for committente_id in Ordine.objects.values_list("committente_id", flat=True).distinct():
-        Ticket.objects.filter(ordine__committente_id=committente_id).update(committente_id=committente_id)
+    cliente = Ordine.objects.filter(pk=OuterRef("ordine_id")).order_by().values("committente_id")[:1]
+    Ticket.objects.filter(ordine__isnull=False).update(committente_id=Subquery(cliente))
 
 
 class Migration(migrations.Migration):

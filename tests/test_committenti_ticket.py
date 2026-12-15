@@ -58,3 +58,18 @@ def test_admin_ticket(admin_client, caporeparto):
     assert admin_client.get("/admin/ticket/ticket/").status_code == 200
     assert admin_client.get(f"/admin/ticket/ticket/{t.pk}/change/").status_code == 200
     assert admin_client.get("/admin/ticket/eventoticket/").status_code == 200
+
+
+def test_migrazione_assegna_il_cliente_dell_ordine(dmg, abb, caporeparto):  # noqa: F811
+    import importlib
+
+    from django.apps import apps
+
+    migrazione = importlib.import_module("metodo.ticket.migrations.0002_committente")
+    t = servizi.apri(caporeparto, titolo="Vecchio", ordine=_ordine(abb, "0000400"))
+    senza = servizi.apri(caporeparto, titolo="Senza ordine")
+    Ticket.objects.filter(pk=t.pk).update(committente=dmg)
+    migrazione.dal_ordine(apps, None)
+    t.refresh_from_db()
+    senza.refresh_from_db()
+    assert t.committente == abb and senza.committente == dmg
