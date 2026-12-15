@@ -365,12 +365,13 @@ class SchedaBackup(Vertical):
             yield Button("Nuovo backup", id="b-nuovo", variant="primary")
             yield Button("Verifica", id="b-verifica")
             yield Button("Dettagli", id="b-dettagli")
+            yield Button("Elimina", id="b-elimina", variant="warning")
             yield Button("Ripristina", id="b-ripristina", variant="error")
         yield DataTable(id="tabella-backup", cursor_type="row", zebra_stripes=True)
 
     def on_mount(self) -> None:
         self.query_one("#tabella-backup", DataTable).add_columns(
-            "Backup", "Data", "Età", "Dimensione", "Versione", "Nota"
+            "Backup", "Data", "Età", "Tipo", "Occupa", "Versione", "Nota"
         )
 
 
@@ -598,7 +599,10 @@ class MetodoConsole(App[None]):
             )
 
         self.chiedi(
-            "Nuovo backup di database, file e .env. Nota (facoltativa):", con_nota, segnaposto="es. prima-di-aggiornare"
+            "Nuovo backup (database completo; file caricati solo se cambiati dall'ultimo backup completo). "
+            "Nota (facoltativa):",
+            con_nota,
+            segnaposto="es. prima-di-aggiornare",
         )
 
     # ------------------------------------------------------------------------------------------------ panoramica
@@ -1137,7 +1141,7 @@ class MetodoConsole(App[None]):
             ]
         )
         df = s.leggi_df(s.docker("system", "df", "--format", "json", timeout=120)[1])
-        backup = sum(b.dimensione for b in self.mc.elenca_backup(self.conf))
+        backup = self.mc.spazio_backup(self.conf)
         testo_apt = s.esegui(["du", "-s", "-B1", "/var/cache/apt/archives"])[1].split()
         apt_byte = int(testo_apt[0]) if testo_apt and testo_apt[0].isdigit() else 0
         self.call_from_thread(self.mostra_disco, dischi, df, s.spazio_journal(), backup, apt_byte)
@@ -1223,8 +1227,8 @@ class MetodoConsole(App[None]):
     def p_k_ruota(self) -> None:
         c = self.conf
         self.conferma(
-            f"Eliminare i backup vecchi tenendo {c.conserva_giornalieri} giornalieri, {c.conserva_settimanali} "
-            f"settimanali e {c.conserva_mensili} mensili? (dei backup prima di un aggiornamento resta solo l'ultimo)",
+            f"Eliminare i backup vecchi tenendo l'ultimo di ognuno degli ultimi {c.conserva_giorni} giorni "
+            "e l'ultimo fatto prima di un aggiornamento?",
             lambda: self.nel_terminale("Rotazione dei backup", lambda: self.mc.ruota_backup(self.conf)),
         )
 
@@ -1241,8 +1245,8 @@ class MetodoConsole(App[None]):
             d = s.leggi_dischi([("backup", str(c.backup_cartella))])[0]
             info.append(f" · {s.misura(d.libero)} liberi")
         info.append(
-            f"\nConservazione: {c.conserva_giornalieri} giornalieri, {c.conserva_settimanali} settimanali, "
-            f"{c.conserva_mensili} mensili, 1 prima dell'aggiornamento"
+            f"\nConservazione: l'ultimo di ognuno degli ultimi {c.conserva_giorni} giorni"
+            " + 1 prima dell'ultimo aggiornamento"
             f" · copia remota: {c.copia_remota or 'non configurata'}"
         )
         if not c.copia_remota:
@@ -1260,6 +1264,7 @@ class MetodoConsole(App[None]):
                 b.nome,
                 b.quando.strftime("%d/%m/%Y %H:%M"),
                 s.durata((adesso - b.quando).total_seconds()),
+                b.tipo,
                 s.misura(b.dimensione),
                 self.mc.versione_backup(m),
                 m.get("nota", ""),
@@ -1288,6 +1293,15 @@ class MetodoConsole(App[None]):
             b = self.mc.trova_backup(self.conf, nome)
             self.push_screen(
                 Visore(f"Backup {nome}", lambda: json.dumps(b.manifesto, indent=2, ensure_ascii=False).splitlines())
+            )
+
+    def p_b_elimina(self) -> None:
+        nome = self.backup_scelto()
+        if nome:
+            self.conferma(
+                f"Eliminare definitivamente il backup {nome}?",
+                lambda: self.nel_terminale(f"Eliminazione di {nome}", lambda: self.mc.elimina_backup(self.conf, nome)),
+                pericolosa=True,
             )
 
     def p_b_ripristina(self) -> None:

@@ -116,9 +116,7 @@ class Conf:
     db_nome: str = "metodo"
     db_utente: str = "metodo"
     backup_cartella: Path = Path("/var/backups/metodo")
-    conserva_giornalieri: int = 1
-    conserva_settimanali: int = 3
-    conserva_mensili: int = 1
+    conserva_giorni: int = 3  # l'ultimo backup di ognuno degli ultimi N giorni (+ l'ultimo «prima di un aggiornamento»)
     backup_massima_eta_ore: int = 26
     copia_remota: str = ""
     spazio_minimo_gb: float = 5.0
@@ -153,9 +151,8 @@ def leggi_conf(percorso: str | None) -> Conf:
     c.db_nome = d.get("db_nome", c.db_nome)
     c.db_utente = d.get("db_utente", c.db_utente)
     c.backup_cartella = Path(b.get("cartella", str(c.backup_cartella)))
-    c.conserva_giornalieri = int(b.get("conserva_giornalieri", c.conserva_giornalieri))
-    c.conserva_settimanali = int(b.get("conserva_settimanali", c.conserva_settimanali))
-    c.conserva_mensili = int(b.get("conserva_mensili", c.conserva_mensili))
+    # conserva_giornalieri / conserva_settimanali / conserva_mensili delle versioni precedenti non valgono più.
+    c.conserva_giorni = max(1, int(b.get("conserva_giorni", c.conserva_giorni)))
     c.backup_massima_eta_ore = int(b.get("massima_eta_ore", c.backup_massima_eta_ore))
     c.copia_remota = b.get("copia_remota", "").strip()
     c.spazio_minimo_gb = float(b.get("spazio_minimo_gb", c.spazio_minimo_gb))
@@ -457,8 +454,17 @@ class Backup:
     nome: str
     percorso: Path
     quando: dt.datetime
-    dimensione: int
+    dimensione: int  # spazio occupato solo da questo backup (i file condivisi con altri backup non contano)
     manifesto: dict[str, Any]
+    totale: int = 0  # dimensione di tutti i suoi file, anche quelli condivisi
+
+    @property
+    def tipo(self) -> str:
+        """completo, differenziale o (backup vecchi) completo in archivio / solo database."""
+        return str(
+            self.manifesto.get("tipo")
+            or ("completo" if "file.tar.gz" in self.manifesto.get("file", {}) else "database")
+        )
 
 
 def elenca_backup(conf: Conf) -> list[Backup]:
@@ -474,9 +480,29 @@ def elenca_backup(conf: Conf) -> list[Backup]:
             quando = dt.datetime.strptime(p.name[:15], FORMATO_NOME)
         except (ValueError, OSError):
             continue
-        dimensione = sum(f.stat().st_size for f in p.iterdir() if f.is_file())
-        risultato.append(Backup(p.name, p, quando, dimensione, manifesto))
+        proprio = totale = 0
+        for f in p.rglob("*"):
+            if f.is_file() and not f.is_symlink():
+                st = f.stat()
+                totale += st.st_size
+                if st.st_nlink == 1:  # i file uguali sono collegamenti fisici condivisi tra i backup
+                    proprio += st.st_size
+        risultato.append(Backup(p.name, p, quando, proprio, manifesto, totale))
     return sorted(risultato, key=lambda b: b.quando, reverse=True)
+
+
+def spazio_backup(conf: Conf) -> int:
+    """Spazio occupato da tutti i backup: i file condivisi (collegamenti fisici) contano una volta sola."""
+    visti: set[tuple[int, int]] = set()
+    totale = 0
+    if conf.backup_cartella.is_dir():
+        for f in conf.backup_cartella.rglob("*"):
+            if f.is_file() and not f.is_symlink():
+                st = f.stat()
+                if (st.st_dev, st.st_ino) not in visti:
+                    visti.add((st.st_dev, st.st_ino))
+                    totale += st.st_size
+    return totale
 
 
 def trova_backup(conf: Conf, nome: str) -> Backup:
@@ -537,7 +563,85 @@ def versione_immagine() -> str | None:
     return None
 
 
-def esegui_backup(conf: Conf, dc: Compose, nota: str = "", *, con_file: bool = True) -> Backup:
+CARTELLA_MEDIA = "file"  # nei backup: i file caricati, uno per uno (i backup vecchi hanno file.tar.gz)
+
+
+def base_differenziale(conf: Conf, versione: str) -> Backup | None:
+    """L'ultimo backup completo fatto con questa versione di Metodo: la base dei differenziali."""
+    return next(
+        (
+            b
+            for b in elenca_backup(conf)
+            if b.tipo == "completo"
+            and (b.percorso / CARTELLA_MEDIA).is_dir()
+            and versione_backup(b.manifesto) == versione
+        ),
+        None,
+    )
+
+
+def _percorso_sicuro(radice: Path, nome: str) -> Path | None:
+    nome = nome.removeprefix("./")
+    if not nome or nome == ".":
+        return None
+    p = (radice / nome).resolve()
+    if not p.is_relative_to(radice.resolve()):
+        raise Errore(f"Percorso non valido nell'archivio dei file caricati: {nome}")
+    return p
+
+
+def copia_media(dc: Compose, destinazione: Path, base: Path | None) -> dict[str, Any]:
+    """Copia i file caricati dal servizio web in ``destinazione``, un file alla volta. Con ``base`` (la cartella
+    dei file di un backup completo) i file uguali (stesso percorso, dimensione e data) diventano collegamenti
+    fisici a quelli della base: non occupano altro spazio e il backup resta completo da solo."""
+    import tarfile
+
+    destinazione.mkdir(mode=0o700)
+    conta = {"file": 0, "byte": 0, "copiati": 0, "collegati": 0}
+    cmd = [*dc.base(), "exec", "-T", "web", "tar", "-C", "/app/media", "-cf", "-", "."]
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    assert proc.stdout is not None
+    try:
+        with tarfile.open(fileobj=proc.stdout, mode="r|") as archivio:
+            for m in archivio:
+                p = _percorso_sicuro(destinazione, m.name)
+                if p is None:
+                    continue
+                if m.isdir():
+                    p.mkdir(parents=True, exist_ok=True)
+                    continue
+                if not m.isfile():
+                    continue  # collegamenti simbolici e altro: nei file caricati non ci sono
+                p.parent.mkdir(parents=True, exist_ok=True)
+                conta["file"] += 1
+                conta["byte"] += m.size
+                vecchio = base / p.relative_to(destinazione) if base else None
+                if vecchio is not None and vecchio.is_file():
+                    st = vecchio.stat()
+                    if st.st_size == m.size and int(st.st_mtime) == int(m.mtime):
+                        os.link(vecchio, p)
+                        conta["collegati"] += 1
+                        continue
+                sorgente = archivio.extractfile(m)
+                assert sorgente is not None
+                with open(p, "wb") as f:
+                    shutil.copyfileobj(sorgente, f, 1 << 20)
+                os.utime(p, (m.mtime, m.mtime))
+                conta["copiati"] += 1
+    except tarfile.TarError as exc:
+        proc.kill()
+        raise Errore(f"Copia dei file caricati non riuscita: {exc}") from None
+    finally:
+        errore = proc.stderr.read().decode(errors="replace") if proc.stderr else ""
+        codice = proc.wait(timeout=600)
+    if codice != 0:
+        raise Errore(f"Copia dei file caricati non riuscita: {errore.strip()[:300]}")
+    return conta
+
+
+def esegui_backup(conf: Conf, dc: Compose, nota: str = "", *, con_file: bool = True, completo: bool = False) -> Backup:
+    """Database sempre per intero; file caricati completi se per questa versione di Metodo non c'è ancora un
+    backup completo (o con ``completo``), altrimenti differenziali rispetto a quel completo."""
     servizi = dc.servizi()
     if servizi.get("db", {}).get("State") != "running":
         raise Errore("Il database non è in esecuzione: impossibile fare il backup (metodoconsole avvia).")
@@ -568,12 +672,20 @@ def esegui_backup(conf: Conf, dc: Compose, nota: str = "", *, con_file: bool = T
             r = dc.exec("db", "pg_restore", "--list", entrata=f, testo=False, timeout=600)
         tabelle = sum(1 for x in r.stdout.decode(errors="replace").splitlines() if " TABLE DATA " in x)
         file_media = 0
+        media: dict[str, Any] = {}
+        tipo = "database"
         if con_file and servizi.get("web", {}).get("State") == "running":
-            passo("File caricati (foto, allegati, bolle)…")
-            with open(temporanea / "file.tar.gz", "wb") as f:
-                dc.exec("web", "tar", "-C", "/app/media", "-czf", "-", ".", uscita=f, testo=False, timeout=3600)
-            r = esegui(["tar", "-tzf", str(temporanea / "file.tar.gz")])
-            file_media = sum(1 for x in r.stdout.splitlines() if not x.endswith("/"))
+            base = None if completo else base_differenziale(conf, versione_codice(conf))
+            tipo = "differenziale" if base else "completo"
+            passo(
+                f"File caricati: solo quelli cambiati dal backup completo {base.nome}…"
+                if base
+                else "File caricati (foto, allegati, bolle): copia completa…"
+            )
+            media = copia_media(dc, temporanea / CARTELLA_MEDIA, base.percorso / CARTELLA_MEDIA if base else None)
+            if base:
+                media["base"] = base.nome
+            file_media = media["file"]
         elif con_file:
             avviso("Il servizio web è fermo: backup dei soli dati del database (senza i file caricati).")
         env = conf.cartella / ".env"
@@ -592,6 +704,8 @@ def esegui_backup(conf: Conf, dc: Compose, nota: str = "", *, con_file: bool = T
             "database": conf.db_nome,
             "tabelle_con_dati": tabelle,
             "file_caricati": file_media,
+            "tipo": tipo,
+            "media": media,
             "nota": nota,
             "file": {
                 f.name: {"sha256": impronta(f), "byte": f.stat().st_size}
@@ -608,7 +722,16 @@ def esegui_backup(conf: Conf, dc: Compose, nota: str = "", *, con_file: bool = T
         shutil.rmtree(temporanea, ignore_errors=True)
         raise
     b = trova_backup(conf, nome)
-    info(tinta(f"Backup {nome} creato: {misura(b.dimensione)}, {tabelle} tabelle, {file_media} file.", OK))
+    dettaglio = (
+        f", {media['copiati']} file copiati e {media['collegati']} uguali al completo" if media.get("base") else ""
+    )
+    info(
+        tinta(
+            f"Backup {tipo} {nome} creato: {misura(b.dimensione)} occupati, {tabelle} tabelle, {file_media} file"
+            f"{dettaglio}.",
+            OK,
+        )
+    )
     return b
 
 
@@ -621,6 +744,14 @@ def verifica_backup(conf: Conf, dc: Compose | None, b: Backup) -> list[str]:
             problemi.append(f"{nome}: mancante")
         elif impronta(f) != atteso["sha256"]:
             problemi.append(f"{nome}: contenuto alterato (impronta diversa)")
+    media = b.manifesto.get("media") or {}
+    cartella = b.percorso / CARTELLA_MEDIA
+    if media and not cartella.is_dir():
+        problemi.append(f"{CARTELLA_MEDIA}/: mancante")
+    elif media:
+        file = [f for f in cartella.rglob("*") if f.is_file()]
+        if len(file) != media.get("file") or sum(f.stat().st_size for f in file) != media.get("byte"):
+            problemi.append(f"{CARTELLA_MEDIA}/: numero o dimensione dei file diversi da quelli registrati")
     if "database.dump" not in b.manifesto.get("file", {}):
         problemi.append("database.dump assente dal manifesto")
     elif dc is not None and not problemi:
@@ -638,39 +769,48 @@ def _e_di_aggiornamento(b: Backup) -> bool:
     return b.nome[16:].startswith(PREFISSO_AGGIORNAMENTO)
 
 
-def da_eliminare(elenco: list[Backup], giornalieri: int, settimanali: int, mensili: int) -> list[Backup]:
-    """Rotazione: l'ultimo backup di ognuno degli ultimi N giorni, N settimane e N mesi; il resto si elimina.
-    Dei backup fatti prima di un aggiornamento (``prima-di-<versione>``) resta solo il più recente, fuori dal
-    conteggio. L'ultimo backup non si elimina mai. ``elenco`` va dal più recente."""
+def da_eliminare(elenco: list[Backup], giorni: int) -> list[Backup]:
+    """Rotazione: si tiene l'ultimo backup di ognuno degli ultimi ``giorni`` giorni con un backup (oggi, ieri,
+    l'altro ieri…) più il più recente dei backup fatti prima di un aggiornamento (``prima-di-<versione>``);
+    il resto si elimina. L'ultimo backup completo (la base dei differenziali) e l'ultimo backup non si eliminano
+    mai.
+    ``elenco`` va dal più recente.
+
+    Si contano i giorni che hanno un backup, non quelli di calendario: se i backup si fermano per qualche
+    giorno, gli ultimi restano."""
     tenere: set[str] = set()
     aggiornamento = next((b for b in elenco if _e_di_aggiornamento(b)), None)
     if aggiornamento is not None:
         tenere.add(aggiornamento.nome)
-    normali = [b for b in elenco if not _e_di_aggiornamento(b)]
-    for chiave, quanti in (
-        (lambda d: d.date(), giornalieri),
-        (lambda d: d.isocalendar()[:2], settimanali),
-        (lambda d: (d.year, d.month), mensili),
-    ):
-        visti: list[Any] = []
-        for b in normali:  # dal più recente
-            k = chiave(b.quando)
-            if k not in visti:
-                if len(visti) >= quanti:
-                    break
-                visti.append(k)
-                tenere.add(b.nome)
+    visti: list[dt.date] = []
+    for b in elenco:  # dal più recente
+        if _e_di_aggiornamento(b) or b.quando.date() in visti:
+            continue
+        if len(visti) >= giorni:
+            break
+        visti.append(b.quando.date())
+        tenere.add(b.nome)
+    if (completo := next((b for b in elenco if b.tipo == "completo"), None)) is not None:
+        tenere.add(completo.nome)  # la base dei differenziali
     if elenco:
         tenere.add(elenco[0].nome)  # mai eliminare l'ultimo
     return [b for b in elenco if b.nome not in tenere]
 
 
 def ruota_backup(conf: Conf) -> None:
-    for b in da_eliminare(
-        elenca_backup(conf), conf.conserva_giornalieri, conf.conserva_settimanali, conf.conserva_mensili
-    ):
+    for b in da_eliminare(elenca_backup(conf), conf.conserva_giorni):
         shutil.rmtree(b.percorso)
         info(tinta(f"  eliminato il backup vecchio {b.nome}", "tenue"))
+
+
+def elimina_backup(conf: Conf, nome: str) -> Backup:
+    """Elimina un backup scelto. L'unico backup rimasto non si elimina."""
+    b = trova_backup(conf, nome)
+    if len(elenca_backup(conf)) <= 1:
+        raise Errore(f"{b.nome} è l'unico backup: non lo elimino.")
+    shutil.rmtree(b.percorso)
+    info(tinta(f"Backup {b.nome} eliminato.", OK))
+    return b
 
 
 def copia_remota(conf: Conf) -> None:
@@ -678,7 +818,7 @@ def copia_remota(conf: Conf) -> None:
         return
     passo(f"Copia dei backup su {conf.copia_remota}…")
     esegui(
-        ["rsync", "-a", "--delete", "--exclude", ".*", f"{conf.backup_cartella}/", conf.copia_remota], timeout=6 * 3600
+        ["rsync", "-aH", "--delete", "--exclude", ".*", f"{conf.backup_cartella}/", conf.copia_remota], timeout=6 * 3600
     )
 
 
@@ -822,7 +962,9 @@ def cmd_diagnostica(conf: Conf, dc: Compose, a: argparse.Namespace) -> int:
 def cmd_backup(conf: Conf, dc: Compose, a: argparse.Namespace) -> int:
     with lucchetto(conf, "operazione"):
         try:
-            b = esegui_backup(conf, dc, a.nota or "", con_file=not a.solo_database)
+            b = esegui_backup(
+                conf, dc, a.nota or "", con_file=not a.solo_database, completo=getattr(a, "completo", False)
+            )
             problemi = verifica_backup(conf, dc, b)
             if problemi:
                 raise Errore("Backup creato ma non integro: " + "; ".join(problemi))
@@ -849,6 +991,18 @@ def cmd_backup_elenco(conf: Conf, dc: Compose, a: argparse.Namespace) -> int:
     for b in elenco:
         m = b.manifesto
         info(f"{b.nome:<34} {misura(b.dimensione):>10}  {versione_backup(m):<9} {m.get('nota', '')}")
+    return 0
+
+
+def cmd_backup_elimina(conf: Conf, dc: Compose, a: argparse.Namespace) -> int:
+    b = trova_backup(conf, a.nome)
+    if not a.si:
+        risposta = input(f"Eliminare il backup {b.nome} ({misura(b.dimensione)})? Scrivi ELIMINA per confermare: ")
+        if risposta.strip() != "ELIMINA":
+            info("Annullato.")
+            return 1
+    with lucchetto(conf, "operazione"):
+        elimina_backup(conf, b.nome)
     return 0
 
 
@@ -887,7 +1041,8 @@ def cmd_ripristina(conf: Conf, dc: Compose, a: argparse.Namespace) -> int:
     info(tinta(f"Ripristino del backup {b.nome}", "titolo"))
     info(f"  creato il {m.get('creato_il')} su {m.get('host')}, versione Metodo v2 {versione_backup(m)}")
     info(f"  {m.get('tabelle_con_dati')} tabelle, {m.get('file_caricati')} file caricati")
-    con_file = "file.tar.gz" in m.get("file", {}) and not a.solo_database
+    in_cartella = (b.percorso / CARTELLA_MEDIA).is_dir()
+    con_file = (in_cartella or "file.tar.gz" in m.get("file", {})) and not a.solo_database
     conferma(
         tinta(
             "TUTTI i dati attuali di Metodo v2 saranno sostituiti"
@@ -926,7 +1081,14 @@ def cmd_ripristina(conf: Conf, dc: Compose, a: argparse.Namespace) -> int:
             )
         if con_file:
             passo("Ripristino i file caricati…")
-            with open(b.percorso / "file.tar.gz", "rb") as f:
+            tar = None
+            if in_cartella:  # backup nuovi: la cartella dei file, passata come archivio tar
+                cartella = str(b.percorso / CARTELLA_MEDIA)
+                tar = subprocess.Popen(["tar", "-C", cartella, "-czf", "-", "."], stdout=subprocess.PIPE)
+                f_media: Any = tar.stdout
+            else:
+                f_media = open(b.percorso / "file.tar.gz", "rb")  # noqa: SIM115
+            with f_media as f:
                 dc(
                     "run",
                     "--rm",
@@ -941,6 +1103,8 @@ def cmd_ripristina(conf: Conf, dc: Compose, a: argparse.Namespace) -> int:
                     testo=False,
                     timeout=6 * 3600,
                 )
+            if tar is not None and tar.wait(timeout=600) != 0:
+                raise Errore("Lettura dei file caricati dal backup non riuscita.")
         passo("Riavvio Metodo v2 (con le migrazioni del codice attuale)…")
         dc("up", "-d", timeout=900)
         if not dc.attendi_sani():
@@ -1097,10 +1261,18 @@ def parser() -> argparse.ArgumentParser:
     x.add_argument("--avvisa", action="store_true", help="invia un'email se ci sono problemi (o quando si risolvono)")
     x.add_argument("--silenzioso", action="store_true", help="stampa solo se qualcosa non va")
     x = sub("backup", cmd_backup, "backup di database, file caricati e .env, con verifica e rotazione")
-    x.add_argument("--nota", help="breve descrizione (i backup con nota non vengono ruotati automaticamente)")
+    x.add_argument("--nota", help="breve descrizione del backup")
     x.add_argument("--solo-database", action="store_true", help="senza i file caricati")
+    x.add_argument(
+        "--completo",
+        action="store_true",
+        help="copia completa dei file caricati anche se c'è già un backup completo della stessa versione",
+    )
     x.add_argument("--avvisa", action="store_true", help="email se il backup non riesce")
     sub("backup-elenco", cmd_backup_elenco, "elenco dei backup")
+    x = sub("backup-elimina", cmd_backup_elimina, "elimina un backup (non l'unico rimasto)")
+    x.add_argument("nome", help="nome del backup (anche solo l'inizio)")
+    x.add_argument("--si", action="store_true", help="senza chiedere conferma")
     x = sub("backup-verifica", cmd_backup_verifica, "controlla integrità e leggibilità di un backup")
     x.add_argument("nome", help="nome del backup (anche solo l'inizio) o «ultimo»")
     x = sub("ripristina", cmd_ripristina, "ripristina database e file da un backup (fa prima un backup di sicurezza)")

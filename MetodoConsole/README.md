@@ -46,6 +46,7 @@ Poi controlla la configurazione e, in Metodo v2, imposta chi riceve gli avvisi:
 | `metodoconsole stato` | Servizi in esecuzione e ultimo backup |
 | `metodoconsole diagnostica` | Controllo completo (vedi sotto). Uscita: 0 tutto ok, 1 attenzione, 2 errore. `--json` per altri strumenti di monitoraggio |
 | `metodoconsole backup` | Backup completo, verificato. `--nota testo` per un backup da conservare (es. prima di una modifica importante), `--solo-database` |
+| `metodoconsole backup-elimina NOME` | Elimina un backup (chiede di scrivere ELIMINA; `--si` per non chiedere) |
 | `metodoconsole backup-elenco` | Elenco dei backup con dimensione, versione di Metodo v2 e nota |
 | `metodoconsole backup-verifica NOME` | Controlla che un backup sia integro e leggibile |
 | `metodoconsole ripristina NOME` | Ripristina database e file da un backup (chiede di scrivere RIPRISTINA). `--solo-database` lascia i file caricati come sono |
@@ -74,7 +75,7 @@ Schede (tasti **1-8**, oppure clic):
 | 3 Log | Log di tutti i servizi o di uno, errori del sistema (journal), controlli automatici, ultima scansione antivirus | Segui in tempo reale, solo errori, cerca |
 | 4 Sicurezza | Controlli con **cosa fare**: firewall, SSH (root, password), fail2ban, accessi falliti nelle 24 ore e IP più insistenti, antivirus, aggiornamenti di sicurezza, porte aperte, permessi del `.env` | Firewall (ufw): attiva (consentendo prima la porta SSH), disattiva, consenti porta, blocca IP, elimina regola, installa. Antivirus (ClamAV): installa, aggiorna firme, scansione in background. Fail2ban: installa, blocca/sblocca IP |
 | 5 Disco | Uso dei dischi, chi occupa spazio (Docker, registro di sistema, backup, cache di apt), cartelle più grandi | Pulisci Docker, riduci il registro, pulisci la cache di apt, ruota i backup, analizza una cartella (Invio per entrare) |
-| 6 Backup | Backup con data, età, dimensione, versione e nota; conservazione e copia remota | Nuovo, verifica, dettagli, ripristina |
+| 6 Backup | Backup con data, età, dimensione, versione e nota; conservazione e copia remota | Nuovo, verifica, dettagli, elimina, ripristina |
 | 7 Diagnostica | I controlli di `metodoconsole diagnostica` | Esegui di nuovo |
 | 8 Aggiornamenti | Pacchetti da aggiornare (di sicurezza in evidenza), aggiornamenti automatici, riavvio richiesto | Aggiorna il sistema, attiva gli aggiornamenti automatici, aggiorna Metodo v2, riavvia il server |
 
@@ -170,17 +171,26 @@ Ogni backup è una cartella in `/var/backups/metodo/AAAAMMGG-HHMMSS[-nota]/` con
 | File | Contenuto |
 |---|---|
 | `database.dump` | il database (`pg_dump` in formato custom, compresso) |
-| `file.tar.gz` | i file caricati: foto, allegati, bolle |
+| `file/` | i file caricati (foto, allegati, bolle), uno per uno; nei backup precedenti era `file.tar.gz` |
 | `env` | copia del `.env` (permessi 600): contiene la chiave che cifra la password della casella ordini |
-| `manifesto.json` | data, versione di Metodo v2 e di PostgreSQL, numero di tabelle e file, impronte SHA-256 |
+| `manifesto.json` | data, versione di Metodo v2 e di PostgreSQL, tipo, numero di tabelle e file, impronte SHA-256 |
+
+**Backup completi e differenziali.** Il database si salva sempre per intero (è piccolo). Per i file caricati il
+primo backup di ogni versione di Metodo è **completo** (tutti i file); i successivi della stessa versione sono
+**differenziali**: si copiano solo i file nuovi o cambiati rispetto a quel completo, quelli uguali diventano
+collegamenti fisici (hard link) ai suoi e non occupano altro spazio. Ogni backup resta comunque completo e si
+ripristina da solo; eliminare un backup, anche il completo, non rovina gli altri. Nella scheda Backup la colonna
+«Occupa» è lo spazio proprio di ogni backup (quello che si libera eliminandolo). `metodoconsole backup --completo`
+forza una copia completa. La copia remota usa `rsync -H`, che conserva i collegamenti.
 
 Un backup si scrive in una cartella temporanea e diventa visibile solo se è completo. Subito dopo viene
 verificato: impronte e lettura con `pg_restore`.
 
-**Rotazione.** Si tiene l'ultimo backup di oggi, quello di ognuna delle ultime 3 settimane e quello del mese
-(`conserva_giornalieri = 1`, `conserva_settimanali = 3`, `conserva_mensili = 1` in configurazione); dei backup
-fatti da `aggiorna` prima di un aggiornamento (`prima-di-<versione>`) resta solo l'ultimo. L'ultimo backup non viene mai eliminato. La pulizia avviene dopo ogni backup e
-dopo il backup di `aggiorna`.
+**Rotazione.** Si tiene l'ultimo backup di oggi, di ieri e dell'altro ieri (`conserva_giorni = 3` in
+configurazione) più l'ultimo fatto da `aggiorna` prima di un aggiornamento (`prima-di-<versione>`); gli altri si
+eliminano dopo ogni backup e dopo il backup di `aggiorna`. Si contano i giorni che hanno un backup: se i backup si
+fermano, gli ultimi restano. L'ultimo backup non viene mai eliminato. Un backup si elimina a mano dalla scheda
+Backup («Elimina») o con `metodoconsole backup-elimina NOME`; l'unico backup rimasto non si elimina.
 
 **Copia su un altro computer.** Un backup sullo stesso disco del server non protegge da un guasto del disco.
 Indica in `copia_remota` una destinazione rsync, es. `backup@nas.azienda.local:/backup/metodo`. Serve una
