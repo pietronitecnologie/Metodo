@@ -140,12 +140,31 @@ class NuovoDipendenteForm(forms.Form):
     cognome = forms.CharField(max_length=60, required=False)
     matricola = forms.CharField(max_length=30, required=False)
 
-    def __init__(self, *args: Any, non_attivi: bool = False, **kw: Any) -> None:
+    committente = forms.ModelChoiceField(
+        label="Cliente committente",
+        queryset=Lavoratore._meta.get_field("committente").related_model.objects.none(),
+        required=False,
+        empty_label=None,
+        help_text="Del nuovo lavoratore.",
+    )
+
+    def __init__(self, *args: Any, non_attivi: bool = False, committenti: list[int] | None = None, **kw: Any) -> None:
         super().__init__(*args, **kw)
         if self.is_bound:
             non_attivi = self.data.get("non_attivi") in ("on", "1", "true")
         self.fields["non_attivi"].initial = non_attivi
+        Committente = Lavoratore._meta.get_field("committente").related_model
+        clienti = Committente.objects.order_by("nome")
+        if committenti is not None:
+            clienti = clienti.filter(pk__in=committenti)
+        self.fields["committente"].queryset = clienti
+        self.mostra_committente = clienti.count() > 1
+        if not self.mostra_committente:
+            self.fields["committente"].widget = forms.HiddenInput()
+            self.fields["committente"].initial = clienti.first()
         qs = Lavoratore.objects.filter(dipendente__isnull=True)
+        if committenti is not None:
+            qs = qs.filter(committente__in=committenti)
         if not non_attivi:
             qs = qs.filter(attivo=True)
         self.fields["lavoratore"].queryset = qs.order_by("cognome", "nome", "pk")
@@ -168,6 +187,11 @@ class NuovoDipendenteForm(forms.Form):
             for campo in ("nome", "cognome", "matricola"):
                 if not (d.get(campo) or "").strip():
                     self.add_error(campo, "Obbligatorio per un nuovo lavoratore.")
+            if d.get("committente") is None:
+                if self.fields["committente"].queryset.count() == 1:
+                    d["committente"] = self.fields["committente"].queryset.first()
+                else:
+                    self.add_error("committente", "Scegli il cliente committente del nuovo lavoratore.")
         return d
 
 
@@ -224,9 +248,12 @@ class EventoForm(forms.ModelForm):
             "dipendenti": forms.SelectMultiple(attrs={"size": 6}),
         }
 
-    def __init__(self, *args: Any, **kw: Any) -> None:
+    def __init__(self, *args: Any, dipendenti: Any = None, **kw: Any) -> None:
         super().__init__(*args, **kw)
-        self.fields["dipendenti"].queryset = Dipendente.objects.filter(attivo=True).select_related("lavoratore")
+        scelta = dipendenti if dipendenti is not None else Dipendente.objects.all()
+        self.fields["dipendenti"].queryset = (
+            scelta.filter(attivo=True).select_related("lavoratore").order_by("lavoratore__cognome", "lavoratore__nome")
+        )
         _stile(self)
 
     def clean(self) -> dict[str, Any]:

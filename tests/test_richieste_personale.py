@@ -252,7 +252,11 @@ def test_calendario_ferie_approvazione_ed_excel(client, portale, mario, ufficio)
     assert client.get(reverse("personale:ferie_excel")).status_code == 403
 
 
-def test_calendario_ferie_filtri_a_cascata(client, ufficio):
+def test_calendario_ferie_selettore_cliente(client, ufficio):
+    import io
+
+    from openpyxl import load_workbook
+
     from metodo.committenti.models import Committente
     from metodo.core.models import Reparto
 
@@ -266,25 +270,18 @@ def test_calendario_ferie_filtri_a_cascata(client, ufficio):
     servizi.crea_dipendente(
         Lavoratore.objects.create(nome="Anna", cognome="Bianchi", matricola="2", committente=b, reparto=verniciatura)
     )
-    giorno = timezone.localdate()
-    Richiesta.objects.create(dipendente=rossi, tipo="FER", dal=giorno)
+    Richiesta.objects.create(dipendente=rossi, tipo="FER", dal=timezone.localdate())
     client.force_login(ufficio)
     url = reverse("personale:calendario_ferie")
     html = client.get(url).content.decode()
-    assert "Alfa" in html and "Beta" in html and "Saldatura" in html and "Verniciatura" in html
-    # Committente Beta: solo i suoi reparti e dipendenti
-    html = client.get(url + f"?committente={b.pk}").content.decode()
+    assert "Saldatura" in html and "Verniciatura" in html and "Rossi Mario" in html and "Bianchi Anna" in html
+    sessione = client.session
+    sessione["committente"] = b.pk  # selettore in alto: Beta
+    sessione.save()
+    html = client.get(url).content.decode()
     assert "Verniciatura" in html and "Saldatura" not in html and "Bianchi Anna" in html and "Rossi" not in html
-    # Reparto di un altro committente: ignorato
-    html = client.get(url + f"?committente={b.pk}&reparto={saldatura.pk}").content.decode()
-    assert "Bianchi Anna" in html and "Rossi" not in html
-    # Committente Alfa + reparto: la richiesta di Rossi c'è, e l'export rispetta i filtri
-    html = client.get(url + f"?committente={a.pk}&reparto={saldatura.pk}").content.decode()
-    assert "Rossi Mario" in html and "Bianchi" not in html
-    import io
-
-    from openpyxl import load_workbook
-
-    r = client.get(reverse("personale:ferie_excel") + f"?committente={b.pk}")
+    html = client.get(url + f"?reparto={saldatura.pk}").content.decode()  # reparto non di Beta: ignorato
+    assert "Bianchi Anna" in html
+    r = client.get(reverse("personale:ferie_excel"))
     righe = list(load_workbook(io.BytesIO(r.content))["Richieste"].iter_rows(values_only=True))
     assert len(righe) == 1  # solo l'intestazione: la richiesta è di un dipendente di Alfa

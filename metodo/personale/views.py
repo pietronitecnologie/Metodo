@@ -89,6 +89,29 @@ def _data(valore: str | None) -> dt.date | None:
         return None
 
 
+def _ambito(request: HttpRequest) -> list[int]:
+    """I committenti del selettore in alto: il cliente scelto, oppure («Tutti») quelli che l'utente può vedere.
+
+    Tutte le pagine delle Risorse umane mostrano e modificano solo i dipendenti dei loro lavoratori."""
+    from metodo.committenti import servizi as committenti
+
+    return committenti.ids(request)
+
+
+def _perimetro(request: HttpRequest, qs: Any, campo: str = "") -> Any:
+    """``qs`` limitato ai dipendenti dell'ambito; ``campo`` è il percorso verso il dipendente (es. ``dipendente__``)."""
+    return servizi.nel_perimetro(qs, _ambito(request), campo)
+
+
+def _dipendenti(request: HttpRequest) -> Any:
+    return _perimetro(request, Dipendente.objects.all())
+
+
+def _eventi(request: HttpRequest) -> Any:
+    """Eventi del calendario: quelli generali (senza dipendenti) e quelli con almeno un dipendente dell'ambito."""
+    return EventoCalendario.objects.filter(Q(dipendenti=None) | Q(dipendenti__in=_dipendenti(request))).distinct()
+
+
 _NOME = ["dipendente__lavoratore__cognome", "dipendente__lavoratore__nome"]
 COLONNE_DIPENDENTI = {
     "matricola": Colonna("matricola"),
@@ -130,25 +153,25 @@ def pagina(request: HttpRequest) -> HttpResponse:
     contesto: dict[str, Any] = {}
     if ha_permesso(request.user, F.PERSONALE_GESTIRE):
         oggi = timezone.localdate()
-        contesto["scadenze"] = servizi.riepilogo_scadenze(oggi)
-        contesto["n_dipendenti"] = Dipendente.objects.filter(attivo=True).count()
-        contesto["senza_password"] = Dipendente.objects.filter(attivo=True, password="").count()
-        visibili = Documento.objects.filter(ritirato_il=None, categoria__visibile_dipendente=True)
+        contesto["scadenze"] = servizi.riepilogo_scadenze(oggi, committenti=_ambito(request))
+        contesto["n_dipendenti"] = _dipendenti(request).filter(attivo=True).count()
+        contesto["senza_password"] = _dipendenti(request).filter(attivo=True, password="").count()
+        visibili = _perimetro(
+            request, Documento.objects.filter(ritirato_il=None, categoria__visibile_dipendente=True), "dipendente__"
+        )
         contesto["non_letti"] = visibili.filter(letto_il=None).count()
         contesto["ultimi_documenti"] = visibili.select_related("dipendente__lavoratore", "categoria").order_by(
             "-caricato_il"
         )[:8]
     if ha_permesso(request.user, F.PERSONALE_RICHIESTE):
-        contesto["richieste_in_attesa"] = (
-            Richiesta.objects.filter(stato=StatoRichiesta.IN_ATTESA)
-            .select_related("dipendente__lavoratore")
-            .order_by("creata_il")[:10]
-        )
-        contesto["n_richieste"] = Richiesta.objects.filter(stato=StatoRichiesta.IN_ATTESA).count()
+        in_attesa = _perimetro(request, Richiesta.objects.filter(stato=StatoRichiesta.IN_ATTESA), "dipendente__")
+        contesto["richieste_in_attesa"] = in_attesa.select_related("dipendente__lavoratore").order_by("creata_il")[:10]
+        contesto["n_richieste"] = in_attesa.count()
     if ha_permesso(request.user, F.PERSONALE_CALENDARIO):
         oggi = timezone.localdate()
         contesto["prossimi_eventi"] = (
-            EventoCalendario.objects.filter(Q(data__gte=oggi) | Q(data_fine__gte=oggi))
+            _eventi(request)
+            .filter(Q(data__gte=oggi) | Q(data_fine__gte=oggi))
             .prefetch_related("dipendenti__lavoratore")
             .order_by("data", "ora_inizio")[:8]
         )
@@ -158,12 +181,18 @@ def pagina(request: HttpRequest) -> HttpResponse:
 # --------------------------------------------------------------------------------------------- dipendenti
 @richiede_permesso(F.PERSONALE_GESTIRE)
 def dipendenti(request: HttpRequest) -> HttpResponse:
-    qs = Dipendente.objects.select_related("lavoratore", "lavoratore__reparto", "lavoratore__committente").annotate(
-        non_letti=Count(
-            "documenti",
-            filter=Q(
-                documenti__letto_il=None, documenti__ritirato_il=None, documenti__categoria__visibile_dipendente=True
-            ),
+    qs = (
+        _dipendenti(request)
+        .select_related("lavoratore", "lavoratore__reparto", "lavoratore__committente")
+        .annotate(
+            non_letti=Count(
+                "documenti",
+                filter=Q(
+                    documenti__letto_il=None,
+                    documenti__ritirato_il=None,
+                    documenti__categoria__visibile_dipendente=True,
+                ),
+            )
         )
     )
     qs = qs.order_by("lavoratore__cognome", "lavoratore__nome", "pk")
@@ -190,7 +219,11 @@ def dipendenti(request: HttpRequest) -> HttpResponse:
 @richiede_permesso(F.PERSONALE_GESTIRE)
 @require_http_methods(["GET", "POST"])
 def nuovo(request: HttpRequest) -> HttpResponse:
-    form = NuovoDipendenteForm(request.POST or None, non_attivi=request.GET.get("non_attivi") == "1")
+    form = NuovoDipendenteForm(
+        request.POST or None,
+        non_attivi=request.GET.get("non_attivi") == "1",
+        committenti=_ambito(request),
+    )
     if request.method == "POST" and form.is_valid():
         d = form.cleaned_data
         try:
@@ -203,7 +236,10 @@ def nuovo(request: HttpRequest) -> HttpResponse:
                             f"Esiste già un lavoratore con matricola {matricola}: sceglilo dall'elenco."
                         )
                     lavoratore = Lavoratore.objects.create(
-                        nome=d["nome"].strip(), cognome=d["cognome"].strip(), matricola=matricola
+                        nome=d["nome"].strip(),
+                        cognome=d["cognome"].strip(),
+                        matricola=matricola,
+                        committente=d["committente"],
                     )
                 dip = servizi.crea_dipendente(lavoratore)
         except servizi.OperazioneNonValida as exc:
@@ -229,7 +265,7 @@ CAMPI_AZIENDALI = (
 @richiede_permesso(F.PERSONALE_GESTIRE)
 @require_http_methods(["GET", "POST"])
 def dipendente(request: HttpRequest, pk: int) -> HttpResponse:
-    dip = get_object_or_404(Dipendente.objects.select_related("lavoratore"), pk=pk)
+    dip = get_object_or_404(_dipendenti(request).select_related("lavoratore"), pk=pk)
     scheda = request.GET.get("scheda") if request.GET.get("scheda") in SCHEDE else "anagrafica"
     form = DipendenteForm(instance=dip)
     carica = CaricaDocumentoForm()
@@ -305,7 +341,7 @@ def dipendente(request: HttpRequest, pk: int) -> HttpResponse:
 @richiede_permesso(F.PERSONALE_GESTIRE)
 def documento(request: HttpRequest, pk: int) -> HttpResponse:
     """Il documento per l'amministrazione: anche questo accesso resta nella traccia."""
-    doc = get_object_or_404(Documento.objects.select_related("dipendente"), pk=pk)
+    doc = get_object_or_404(_perimetro(request, Documento.objects.select_related("dipendente"), "dipendente__"), pk=pk)
     scarica = request.GET.get("scarica") == "1"
     servizi.registra_accesso(
         doc, request, AzioneAccesso.SCARICATO if scarica else AzioneAccesso.VISUALIZZATO, utente=request.user
@@ -333,7 +369,8 @@ def risposta_file(doc: Documento, scarica: bool) -> HttpResponse:
 @richiede_permesso(F.PERSONALE_GESTIRE)
 def documenti(request: HttpRequest) -> HttpResponse:
     """Tutti i documenti, con chi li ha letti: es. «cedolini di novembre: chi non li ha ancora aperti»."""
-    qs = Documento.objects.select_related("dipendente__lavoratore", "categoria").filter(ritirato_il=None)
+    qs = _perimetro(request, Documento.objects.select_related("dipendente__lavoratore", "categoria"), "dipendente__")
+    qs = qs.filter(ritirato_il=None)
     categoria = request.GET.get("categoria", "")
     if categoria.isdigit():
         qs = qs.filter(categoria_id=int(categoria))
@@ -385,7 +422,7 @@ def carica(request: HttpRequest) -> HttpResponse:
             file: list[tuple[str, bytes]] = []
             for f in request.FILES.getlist("file"):
                 file += servizi.espandi(f.name, f.read())
-            abbinati = servizi.abbina(file)
+            abbinati = servizi.abbina(file, _ambito(request))
             if request.POST.get("conferma") == "1":
                 with transaction.atomic():
                     for a in abbinati:
@@ -411,8 +448,12 @@ def carica(request: HttpRequest) -> HttpResponse:
 # --------------------------------------------------------------------------------------------- tracce
 @richiede_permesso(F.PERSONALE_TRACCE)
 def tracce(request: HttpRequest) -> HttpResponse:
-    qs = AccessoDocumento.objects.select_related(
-        "documento__categoria", "documento__dipendente__lavoratore", "dipendente__lavoratore", "utente"
+    qs = _perimetro(
+        request,
+        AccessoDocumento.objects.select_related(
+            "documento__categoria", "documento__dipendente__lavoratore", "dipendente__lavoratore", "utente"
+        ),
+        "documento__dipendente__",
     )
     if (dip := request.GET.get("dipendente", "")).isdigit():
         qs = qs.filter(documento__dipendente_id=int(dip))
@@ -473,7 +514,9 @@ def tracce(request: HttpRequest) -> HttpResponse:
         {
             "pagina": pagina,
             "categorie": CategoriaDocumento.objects.all(),
-            "dipendenti": Dipendente.objects.select_related("lavoratore"),
+            "dipendenti": _dipendenti(request)
+            .select_related("lavoratore")
+            .order_by("lavoratore__cognome", "lavoratore__nome", "pk"),
             "f": request.GET,
         },
     )
@@ -483,7 +526,7 @@ def tracce(request: HttpRequest) -> HttpResponse:
 @richiede_permesso(F.PERSONALE_GESTIRE)
 def scadenze(request: HttpRequest) -> HttpResponse:
     entro = request.GET.get("entro", "90")
-    voci = servizi.scadenzario(entro_giorni=int(entro) if entro.isdigit() else None)
+    voci = servizi.scadenzario(entro_giorni=int(entro) if entro.isdigit() else None, committenti=_ambito(request))
     if (tipo := request.GET.get("tipo", "")) and tipo != "":
         voci = [v for v in voci if v.tipo == tipo]
     if request.GET.get("formato") == "xlsx":
@@ -503,7 +546,9 @@ def scadenze(request: HttpRequest) -> HttpResponse:
 @richiede_permesso(F.PERSONALE_GESTIRE)
 @require_http_methods(["GET", "POST"])
 def scadenza(request: HttpRequest, pk: int) -> HttpResponse:
-    s = get_object_or_404(Scadenza.objects.select_related("dipendente__lavoratore", "tipo"), pk=pk)
+    s = get_object_or_404(
+        _perimetro(request, Scadenza.objects.select_related("dipendente__lavoratore", "tipo"), "dipendente__"), pk=pk
+    )
     form = ScadenzaForm(request.POST or None, instance=s, dipendente=s.dipendente)
     rinnovo = ScadenzaForm(
         request.POST if request.POST.get("azione") == "rinnova" else None,
@@ -601,7 +646,8 @@ def calendario_vista(request: HttpRequest) -> HttpResponse:
     inizio, fine = settimane_mese[0][0], settimane_mese[-1][-1]
     per_giorno: dict[dt.date, list[dict[str, Any]]] = defaultdict(list)
     eventi = (
-        EventoCalendario.objects.filter(data__lte=fine)
+        _eventi(request)
+        .filter(data__lte=fine)
         .filter(Q(data_fine__gte=inizio) | Q(data_fine=None, data__gte=inizio))
         .prefetch_related("dipendenti__lavoratore")
     )
@@ -616,14 +662,15 @@ def calendario_vista(request: HttpRequest) -> HttpResponse:
     # Scadenze del personale (solo a chi gestisce il personale: sono dati dei dipendenti).
     con_scadenze = ha_permesso(request.user, F.PERSONALE_GESTIRE) and request.GET.get("scadenze") != "0"
     if con_scadenze:
-        for v in servizi.scadenzario():
+        for v in servizi.scadenzario(committenti=_ambito(request)):
             if inizio <= v.data <= fine:
                 per_giorno[v.data].append({"scadenza": v, "url": v.dipendente.get_absolute_url() + "?scheda=scadenze"})
     # Ferie e assenze approvate (a chi gestisce il personale o approva le richieste).
     con_assenze = ha_permesso(request.user, F.PERSONALE_GESTIRE, F.PERSONALE_RICHIESTE) and not tipo
     if con_assenze:
         assenze = (
-            Richiesta.objects.filter(stato=StatoRichiesta.APPROVATA, dal__lte=fine)
+            _perimetro(request, Richiesta.objects.all(), "dipendente__")
+            .filter(stato=StatoRichiesta.APPROVATA, dal__lte=fine)
             .exclude(tipo=TipoRichiesta.MANCATA)
             .filter(Q(al__gte=inizio) | Q(al=None, dal__gte=inizio))
             .select_related("dipendente__lavoratore")
@@ -662,9 +709,11 @@ def calendario_vista(request: HttpRequest) -> HttpResponse:
 @richiede_permesso(F.PERSONALE_CALENDARIO)
 @require_http_methods(["GET", "POST"])
 def evento(request: HttpRequest, pk: int | None = None) -> HttpResponse:
-    e = get_object_or_404(EventoCalendario, pk=pk) if pk else None
+    e = get_object_or_404(_eventi(request), pk=pk) if pk else None
     iniziale = {"data": _data(request.GET.get("data")) or timezone.localdate()} if e is None else None
-    form = EventoForm(request.POST or None, instance=e, initial=iniziale)
+    form = EventoForm(request.POST or None, instance=e, initial=iniziale, dipendenti=_dipendenti(request))
+    # Dipendenti di altri clienti già legati all'evento: non si vedono e non si perdono salvando.
+    altri = list(e.dipendenti.exclude(pk__in=_dipendenti(request))) if e is not None else []
     if request.method == "POST":
         if e is not None and request.POST.get("azione") == "elimina":
             e.delete()
@@ -676,6 +725,8 @@ def evento(request: HttpRequest, pk: int | None = None) -> HttpResponse:
                 nuovo_evento.creato_da = request.user
             nuovo_evento.save()
             form.save_m2m()
+            if altri:
+                nuovo_evento.dipendenti.add(*altri)
             messages.success(request, "Evento salvato.")
             return redirect(f"{reverse('personale:calendario')}?mese={nuovo_evento.data:%Y-%m}")
     return _render(request, "personale/evento.html", {"form": form, "e": e})
@@ -686,7 +737,8 @@ def evento(request: HttpRequest, pk: int | None = None) -> HttpResponse:
 def importa_lavoratori(request: HttpRequest) -> HttpResponse:
     """Tutti i lavoratori attivi con matricola diventano dipendenti (salta chi lo è già o ha una matricola doppia)."""
     creati, saltati = 0, []
-    for lav in Lavoratore.objects.filter(attivo=True, dipendente__isnull=True).exclude(matricola=""):
+    da_importare = Lavoratore.objects.filter(attivo=True, dipendente__isnull=True, committente__in=_ambito(request))
+    for lav in da_importare.exclude(matricola=""):
         try:
             servizi.crea_dipendente(lav)
             creati += 1
@@ -715,7 +767,9 @@ COLONNE_RICHIESTE = {
 @richiede_permesso(F.PERSONALE_RICHIESTE)
 def richieste_vista(request: HttpRequest) -> HttpResponse:
     stato = request.GET.get("stato", StatoRichiesta.IN_ATTESA)
-    qs = Richiesta.objects.select_related("dipendente__lavoratore", "causale", "decisa_da")
+    qs = _perimetro(
+        request, Richiesta.objects.select_related("dipendente__lavoratore", "causale", "decisa_da"), "dipendente__"
+    )
     if stato:
         qs = qs.filter(stato=stato)
     dipendente_id = request.GET.get("dipendente", "")
@@ -731,9 +785,9 @@ def richieste_vista(request: HttpRequest) -> HttpResponse:
             "stato": stato,
             "stati": StatoRichiesta.choices,
             "dipendente_id": dipendente_id,
-            "dipendenti": Dipendente.objects.select_related("lavoratore").order_by(
-                "lavoratore__cognome", "lavoratore__nome", "pk"
-            ),
+            "dipendenti": _dipendenti(request)
+            .select_related("lavoratore")
+            .order_by("lavoratore__cognome", "lavoratore__nome", "pk"),
         },
     )
 
@@ -743,7 +797,12 @@ def richieste_vista(request: HttpRequest) -> HttpResponse:
 def richiesta(request: HttpRequest, pk: int) -> HttpResponse:
     from metodo.timbrature import servizi as timbrature
 
-    r = get_object_or_404(Richiesta.objects.select_related("dipendente__lavoratore", "causale", "decisa_da"), pk=pk)
+    r = get_object_or_404(
+        _perimetro(
+            request, Richiesta.objects.select_related("dipendente__lavoratore", "causale", "decisa_da"), "dipendente__"
+        ),
+        pk=pk,
+    )
     form = DecisioneForm(
         request.POST or None,
         initial={"causale": r.causale_id, "ore": f"{r.ore}".replace(".", ",") if r.ore else ""},
@@ -805,36 +864,22 @@ def _richieste_periodo(dal: dt.date, al: dt.date, stati: list[str], dipendenti: 
 
 
 def _cascata(request: HttpRequest, base: Any) -> dict[str, Any]:
-    """Filtri a cascata committente → reparto su un elenco di dipendenti.
+    """Filtro per reparto su un elenco di dipendenti già limitato al cliente del selettore in alto.
 
-    I reparti proposti sono solo quelli dei dipendenti del committente scelto; un committente non visibile
-    all'utente o un reparto che non appartiene al committente vengono ignorati."""
-    from metodo.committenti.servizi import accessibili
+    I reparti proposti sono solo quelli dei dipendenti dell'ambito; un reparto che non c'entra viene ignorato."""
+    from metodo.committenti import servizi as committenti
     from metodo.core.models import Reparto
 
-    committenti = list(accessibili(request.user))
-    ids_committenti = {c.pk for c in committenti}
-    committente = request.GET.get("committente", "")
-    if not (committente.isdigit() and int(committente) in ids_committenti):
-        committente = ""
-    if len(committenti) > 1:
-        # Dipendenti dei committenti visibili all'utente (e quelli senza committente).
-        base = base.filter(Q(lavoratore__committente__in=ids_committenti) | Q(lavoratore__committente=None))
-    if committente:
-        base = base.filter(lavoratore__committente_id=int(committente))
+    base = servizi.nel_perimetro(base, _ambito(request))
     reparti = Reparto.objects.filter(pk__in=base.values("lavoratore__reparto")).order_by("nome")
     reparto = request.GET.get("reparto", "")
     if not (reparto.isdigit() and reparti.filter(pk=int(reparto)).exists()):
         reparto = ""
     if reparto:
         base = base.filter(lavoratore__reparto_id=int(reparto))
-    return {
-        "committente": committente,
-        "reparto": reparto,
-        "committenti": committenti if len(committenti) > 1 else [],
-        "reparti": reparti,
-        "qs": base,
-    }
+    # La colonna «Committente» serve solo vedendo più clienti insieme («Tutti» nel selettore).
+    piu_clienti = committenti.corrente(request) is None and committenti.accessibili(request.user).count() > 1
+    return {"reparto": reparto, "reparti": reparti, "piu_clienti": piu_clienti, "qs": base}
 
 
 def _filtri_ferie(request: HttpRequest) -> dict[str, Any]:
@@ -918,7 +963,7 @@ def calendario_ferie(request: HttpRequest) -> HttpResponse:
 @richiede_permesso(F.PERSONALE_RICHIESTE)
 def richiesta_decidi(request: HttpRequest, pk: int) -> HttpResponse:
     """Approvazione rapida dal calendario (causale e ore richieste); per respingere serve la nota."""
-    r = get_object_or_404(Richiesta, pk=pk)
+    r = get_object_or_404(_perimetro(request, Richiesta.objects.all(), "dipendente__"), pk=pk)
     try:
         if request.POST.get("azione") == "approva":
             richieste.approva(r, request.user, risposta=request.POST.get("risposta", ""))
@@ -969,7 +1014,7 @@ def ferie_importa(request: HttpRequest) -> HttpResponse:
                 salvato = request.session.get(CHIAVE_IMPORT)
                 if not salvato:
                     raise servizi.OperazioneNonValida("Anteprima scaduta: carica di nuovo il file.")
-                righe = leggi(base64.b64decode(salvato["dati"]))
+                righe = leggi(base64.b64decode(salvato["dati"]), _ambito(request))
                 conti = importa(righe, request.user)
                 request.session.pop(CHIAVE_IMPORT, None)
                 messages.success(
@@ -988,7 +1033,7 @@ def ferie_importa(request: HttpRequest) -> HttpResponse:
                 if f.size > MASSIMO_IMPORT:
                     raise servizi.OperazioneNonValida("File troppo grande (massimo 2 MB).")
                 dati = f.read()
-                righe = leggi(dati)
+                righe = leggi(dati, _ambito(request))
                 nome_file = f.name
                 request.session[CHIAVE_IMPORT] = {"nome": f.name, "dati": base64.b64encode(dati).decode()}
         except servizi.OperazioneNonValida as exc:

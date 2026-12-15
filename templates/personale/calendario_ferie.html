@@ -2,17 +2,16 @@
 {% block titolo %}Calendario ferie e permessi{% endblock %}
 {% block contenuto %}
 <div class="d-flex flex-wrap align-items-center gap-2 mb-2"><h1 class="h4 me-auto mb-0">Calendario ferie e permessi</h1>
-  <a class="btn btn-sm btn-outline-success" href="{% url 'personale:ferie_excel' %}?mese={{ mese|date:'Y-m' }}&stato={{ f.stato }}&dipendente={{ f.dipendente }}&committente={{ f.committente }}&reparto={{ f.reparto }}">Esporta Excel</a>
+  <a class="btn btn-sm btn-outline-success" href="{% url 'personale:ferie_excel' %}?mese={{ mese|date:'Y-m' }}&stato={{ f.stato }}&dipendente={{ f.dipendente }}&reparto={{ f.reparto }}">Esporta Excel</a>
   <a class="btn btn-sm btn-outline-secondary" href="{% url 'personale:ferie_importa' %}">Importa da Excel</a></div>
 {% include "personale/_schede.html" with attiva="ferie" %}
 <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-  <div class="btn-group btn-group-sm"><a class="btn btn-outline-secondary" href="?mese={{ precedente }}&stato={{ f.stato }}&dipendente={{ f.dipendente }}&committente={{ f.committente }}&reparto={{ f.reparto }}{% if f.solo_con %}&solo_con=1{% endif %}" aria-label="Mese precedente">‹</a>
-    <a class="btn btn-outline-secondary" href="?mese={{ corrente }}&stato={{ f.stato }}&dipendente={{ f.dipendente }}&committente={{ f.committente }}&reparto={{ f.reparto }}{% if f.solo_con %}&solo_con=1{% endif %}">Oggi</a>
-    <a class="btn btn-outline-secondary" href="?mese={{ successivo }}&stato={{ f.stato }}&dipendente={{ f.dipendente }}&committente={{ f.committente }}&reparto={{ f.reparto }}{% if f.solo_con %}&solo_con=1{% endif %}" aria-label="Mese successivo">›</a></div>
+  <div class="btn-group btn-group-sm"><a class="btn btn-outline-secondary" href="?mese={{ precedente }}&stato={{ f.stato }}&dipendente={{ f.dipendente }}&reparto={{ f.reparto }}{% if f.solo_con %}&solo_con=1{% endif %}" aria-label="Mese precedente">‹</a>
+    <a class="btn btn-outline-secondary" href="?mese={{ corrente }}&stato={{ f.stato }}&dipendente={{ f.dipendente }}&reparto={{ f.reparto }}{% if f.solo_con %}&solo_con=1{% endif %}">Oggi</a>
+    <a class="btn btn-outline-secondary" href="?mese={{ successivo }}&stato={{ f.stato }}&dipendente={{ f.dipendente }}&reparto={{ f.reparto }}{% if f.solo_con %}&solo_con=1{% endif %}" aria-label="Mese successivo">›</a></div>
   <strong class="me-auto">{{ nome_mese }}</strong>
   <form method="get" class="d-flex flex-wrap gap-1 align-items-center"><input type="hidden" name="mese" value="{{ mese|date:'Y-m' }}">
     <select class="form-select form-select-sm w-auto" name="stato" onchange="this.form.submit()"><option value="">In attesa e approvate</option><option value="attesa" {% if f.stato == 'attesa' %}selected{% endif %}>Solo in attesa</option><option value="approvate" {% if f.stato == 'approvate' %}selected{% endif %}>Solo approvate</option></select>
-    {% if f.committenti %}<select class="form-select form-select-sm w-auto" name="committente" data-azzera="reparto dipendente" onchange="dmFiltro(this)"><option value="">Tutti i committenti</option>{% for c in f.committenti %}<option value="{{ c.pk }}" {% if f.committente == c.pk|stringformat:'s' %}selected{% endif %}>{{ c.nome }}</option>{% endfor %}</select>{% endif %}
     {% if f.reparti %}<select class="form-select form-select-sm w-auto" name="reparto" data-azzera="dipendente" onchange="dmFiltro(this)"><option value="">Tutti i reparti</option>{% for r in f.reparti %}<option value="{{ r.pk }}" {% if f.reparto == r.pk|stringformat:'s' %}selected{% endif %}>{{ r.nome }}</option>{% endfor %}</select>{% endif %}
     <select class="form-select form-select-sm w-auto" name="dipendente" onchange="this.form.submit()"><option value="">Tutti i dipendenti</option>{% for d in f.scelta_dipendenti %}<option value="{{ d.pk }}" {% if f.dipendente == d.pk|stringformat:'s' %}selected{% endif %}>{{ d.lavoratore }}</option>{% endfor %}</select>
     <label class="small text-nowrap"><input type="checkbox" name="solo_con" value="1" {% if f.solo_con %}checked{% endif %} onchange="this.form.submit()"> solo chi ha richieste</label>
@@ -39,7 +38,7 @@
   </div>{% if r.motivazione %}<div class="text-muted">{{ r.motivazione }}</div>{% endif %}</li>
 {% empty %}<li class="list-group-item text-muted">Nessuna richiesta in attesa.</li>{% endfor %}</ul></div>
 <script>
-  // A cascata: cambiando committente si azzerano reparto e dipendente, cambiando reparto il dipendente.
+  // A cascata: cambiando reparto si azzera il dipendente (il cliente si sceglie dal selettore in alto).
   function dmFiltro(sel) {
     (sel.dataset.azzera || "").split(" ").forEach(function (n) { var x = sel.form.elements[n]; if (x) { x.value = ""; } });
     sel.form.submit();

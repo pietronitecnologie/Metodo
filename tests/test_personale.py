@@ -386,7 +386,17 @@ def test_elimina_categorie_e_tipi_non_usati(client, hr, mario, settings, tmp_pat
     assert not TipoScadenza.objects.filter(pk=tipo.pk).exists()
 
 
-def test_dipendenti_filtri_committente_e_reparto(client, hr):
+def _scegli(client, committente):
+    """Il selettore del cliente in alto (None = tutti)."""
+    sessione = client.session
+    if committente is None:
+        sessione.pop("committente", None)
+    else:
+        sessione["committente"] = committente.pk
+    sessione.save()
+
+
+def test_dipendenti_selettore_cliente_e_reparto(client, hr):
     from metodo.committenti.models import Committente
     from metodo.core.models import Reparto
 
@@ -399,13 +409,64 @@ def test_dipendenti_filtri_committente_e_reparto(client, hr):
             Lavoratore.objects.create(nome="X", cognome=nome, matricola=matr, committente=comm, reparto=rep)
         )
     url = reverse("personale:dipendenti")
-    html = client.get(url).content.decode()
+    html = client.get(url).content.decode()  # tutti i clienti: colonna «Committente»
     assert all(n in html for n in ("Rossi", "Verdi", "Bianchi", "Alfa", "Beta", "Saldatura"))
-    html = client.get(url + f"?committente={b.pk}").content.decode()
+    _scegli(client, b)
+    html = client.get(url).content.decode()
     assert "Bianchi" in html and "Rossi" not in html and "Verdi" not in html
     assert ">Saldatura<" not in html  # il menu reparti mostra solo quelli di Beta
-    html = client.get(url + f"?committente={a.pk}&reparto={ver.pk}").content.decode()
-    assert "Verdi" in html and "Rossi" not in html and "Bianchi" not in html
-    html = client.get(url + f"?committente={b.pk}&reparto={sal.pk}").content.decode()  # reparto non di Beta
+    assert 'data-dm-campo="committente"' not in html
+    html = client.get(url + f"?reparto={sal.pk}").content.decode()  # reparto non di Beta: ignorato
     assert "Bianchi" in html
+    _scegli(client, a)
+    html = client.get(url + f"?reparto={ver.pk}").content.decode()
+    assert "Verdi" in html and "Rossi" not in html and "Bianchi" not in html
     assert client.get(url + "?ordina=reparto").status_code == 200
+
+
+def test_risorse_umane_solo_dei_clienti_permessi(client, settings, tmp_path):
+    """Chi vede solo il cliente Alfa non vede, non carica e non approva nulla dei dipendenti di Beta."""
+    from metodo.committenti.models import Committente
+    from metodo.core.utenti import profilo
+    from metodo.personale.models import Richiesta
+
+    settings.MEDIA_ROOT = tmp_path
+    a = Committente.objects.create(codice="AAA", nome="Alfa")
+    b = Committente.objects.create(codice="BBB", nome="Beta")
+    u = User.objects.create_user("hr_alfa")
+    u = _dai(u, F.PERSONALE_GESTIRE, F.PERSONALE_CALENDARIO, F.PERSONALE_TRACCE, F.PERSONALE_RICHIESTE)
+    profilo(u).committenti.add(a)
+    client.force_login(u)
+    mio = servizi.crea_dipendente(Lavoratore.objects.create(nome="M", cognome="Mio", matricola="10", committente=a))
+    suo = servizi.crea_dipendente(Lavoratore.objects.create(nome="S", cognome="Suo", matricola="20", committente=b))
+    doc = servizi.carica_documento(suo, _cedolino(), "c.pdf", PDF, utente=None)
+    Scadenza.objects.create(
+        dipendente=suo, tipo=TipoScadenza.objects.first(), data_scadenza=timezone.localdate() + dt.timedelta(days=5)
+    )
+    r = Richiesta.objects.create(dipendente=suo, tipo="FER", dal=timezone.localdate())
+    assert client.get(suo.get_absolute_url()).status_code == 404
+    assert client.get(mio.get_absolute_url()).status_code == 200
+    assert client.get(reverse("personale:documento", args=[doc.pk])).status_code == 404
+    assert client.get(reverse("personale:richiesta", args=[r.pk])).status_code == 404
+    client.post(reverse("personale:richiesta_decidi", args=[r.pk]), {"azione": "approva"})
+    r.refresh_from_db()
+    assert r.in_attesa  # non approvata
+    for nome in ("dipendenti", "documenti", "scadenze", "richieste", "calendario_ferie", "pagina", "tracce"):
+        assert "Suo S" not in client.get(reverse(f"personale:{nome}")).content.decode(), nome
+    # Caricamento in blocco: il cedolino di un dipendente di Beta non si abbina
+    html = client.post(
+        reverse("personale:carica"),
+        {"categoria": _cedolino().pk, "file": [_file("cedolino_20.pdf"), _file("cedolino_10.pdf")]},
+    ).content.decode()
+    assert "Mio M" in html and "Suo S" not in html
+    # Import dai lavoratori: solo quelli di Alfa
+    Lavoratore.objects.create(nome="N", cognome="NuovoB", matricola="30", committente=b)
+    Lavoratore.objects.create(nome="N", cognome="NuovoA", matricola="31", committente=a)
+    client.post(reverse("personale:importa_lavoratori"))
+    assert Dipendente.objects.filter(matricola="31").exists() and not Dipendente.objects.filter(matricola="30").exists()
+
+
+def _file(nome):
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    return SimpleUploadedFile(nome, PDF, content_type="application/pdf")

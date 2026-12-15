@@ -881,16 +881,23 @@ in **Utenti e permessi**, sezione *Risorse umane*:
 - *Tracce di lettura*: chi ha visto o scaricato cosa, con esportazione in Excel.
 - *Approvare ferie, permessi e giustificativi*: le richieste dei dipendenti dal portale.
 
+**Il cliente scelto nel selettore in alto vale per tutto il modulo**: elenchi, cruscotto, documenti e cedolini
+(anche il caricamento in blocco), tracce, scadenze, calendari, richieste, importazioni ed esportazioni mostrano e
+modificano solo i dipendenti dei lavoratori di quel cliente; con «Tutti» quelli di tutti i clienti che l'utente
+può vedere. Chi è assegnato solo ad alcuni clienti (Utenti e permessi) non vede, non carica documenti e non
+approva richieste per i dipendenti degli altri. Gli eventi del calendario senza dipendenti valgono per tutti.
+
 ### Dipendenti
 
 **Risorse umane → Dipendenti**. Un dipendente è sempre un **lavoratore** delle Timbrature (stessa matricola);
 non tutti i lavoratori devono essere dipendenti.
 
-- **Nuovo dipendente**: da un lavoratore esistente (l'elenco mostra solo gli attivi; *Mostra anche i lavoratori
+- **Nuovo dipendente** (fra i lavoratori del cliente scelto in alto; per un lavoratore nuovo si indica il cliente
+  se se ne vedono più d'uno): da un lavoratore esistente (l'elenco mostra solo gli attivi; *Mostra anche i lavoratori
   non attivi* li aggiunge; nome, cognome e matricola si prendono dal lavoratore) oppure creando insieme lavoratore e dipendente (nome,
   cognome, matricola). **Importa dai lavoratori** crea in un colpo i dipendenti di tutti i lavoratori attivi con matricola.
-- L'elenco si filtra per stato (attivi, non attivi, tutti), **committente** e **reparto**, a cascata: scelto il
-  committente, il menu dei reparti mostra solo quelli dei suoi dipendenti.
+- L'elenco si filtra per stato (attivi, non attivi, tutti) e **reparto**; il menu dei reparti mostra solo quelli
+  dei dipendenti del cliente scelto in alto. Con «Tutti» compare anche la colonna *Committente*.
 - Nella scheda *Anagrafica* si correggono anche **nome, cognome e matricola**: sono quelli del lavoratore, quindi
   cambiano anche nelle Timbrature; la matricola deve restare unica ed è quella con cui il dipendente entra nel
   portale.
@@ -956,9 +963,9 @@ una riga per dipendente e una colonna per giorno.
   anticipata, **E** entrata posticipata, **T** mancata timbratura. In giallo con **?** quelle in attesa, colorate
   quelle approvate; un clic apre la richiesta.
 - In fondo, la riga **Assenti** conta i dipendenti assenti (approvati) per ogni giorno.
-- Filtri: stato (in attesa e/o approvate), committente, reparto, dipendente, *solo chi ha richieste*. Sono a
-  cascata: scelto il committente, i menu mostrano solo i suoi reparti e i suoi dipendenti (e il reparto restringe i
-  dipendenti). Anche l'esportazione in Excel segue i filtri.
+- Filtri: stato (in attesa e/o approvate), reparto, dipendente, *solo chi ha richieste*. Il cliente è quello del
+  selettore in alto: i menu mostrano solo i suoi reparti e i suoi dipendenti (e il reparto restringe i
+  dipendenti). Anche l'esportazione e l'importazione in Excel seguono il cliente scelto.
 - Sotto il tabellone, **Da approvare in questo mese**: si approva o si respinge (con nota) senza uscire.
 - **Esporta Excel**: il foglio *Richieste* (una riga per richiesta) e il foglio *Tabellone*.
 - **Importa da Excel**: si carica un file con le colonne del foglio *Richieste* (c'è anche il **modello**

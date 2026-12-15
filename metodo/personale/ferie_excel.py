@@ -180,9 +180,13 @@ def _ora(v: Any) -> dt.time | None:
         raise OperazioneNonValida(f"ora non valida: {t}") from None
 
 
-def leggi(contenuto: bytes) -> list[RigaImportata]:
-    """Legge il foglio «Richieste» (o il primo) e controlla ogni riga senza salvare nulla."""
+def leggi(contenuto: bytes, committenti: list[int] | None = None) -> list[RigaImportata]:
+    """Legge il foglio «Richieste» (o il primo) e controlla ogni riga senza salvare nulla.
+
+    ``committenti``: si riconoscono solo i dipendenti di questi committenti (quelli del selettore in alto)."""
     from openpyxl import load_workbook
+
+    from .servizi import nel_perimetro
 
     try:
         wb = load_workbook(io.BytesIO(contenuto), read_only=True, data_only=True)
@@ -195,7 +199,7 @@ def leggi(contenuto: bytes) -> list[RigaImportata]:
     if mancanti:
         raise OperazioneNonValida("Mancano le colonne obbligatorie: Matricola, Tipo, Dal (usa il modello).")
     indice = {c: intestazione.index(_norm(c)) for c in COLONNE if _norm(c) in intestazione}
-    dipendenti = {d.matricola: d for d in Dipendente.objects.select_related("lavoratore")}
+    dipendenti = {d.matricola: d for d in nel_perimetro(Dipendente.objects.select_related("lavoratore"), committenti)}
     causali = {_norm(c.codice): c for c in Causale.objects.filter(attiva=True)}
     risultato: list[RigaImportata] = []
     for n, valori in enumerate(righe, start=2):
@@ -215,7 +219,9 @@ def leggi(contenuto: bytes) -> list[RigaImportata]:
                 cand = [d for m, d in dipendenti.items() if m.lstrip("0") == matricola.lstrip("0") and matricola]
                 riga.dipendente = cand[0] if len(cand) == 1 else None
             if riga.dipendente is None:
-                raise OperazioneNonValida(f"nessun dipendente con matricola {matricola or '(vuota)'}")
+                raise OperazioneNonValida(
+                    f"nessun dipendente con matricola {matricola or '(vuota)'} fra quelli del cliente scelto"
+                )
             tipo = TIPI.get(_norm(v.get("Tipo")))
             if tipo is None:
                 raise OperazioneNonValida(f"tipo sconosciuto: {v.get('Tipo')}")

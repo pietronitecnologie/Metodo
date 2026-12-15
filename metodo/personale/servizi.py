@@ -32,6 +32,15 @@ BLOCCO = dt.timedelta(minutes=15)
 PREAVVISO_CONTRATTO = 60  # giorni
 
 
+def nel_perimetro(qs: Any, committenti: list[int] | None, campo: str = "") -> Any:
+    """Limita un elenco legato ai dipendenti ai committenti indicati (quelli del selettore in alto).
+
+    ``campo``: il percorso verso il dipendente (es. ``dipendente__`` o ``documento__dipendente__``)."""
+    if committenti is None:
+        return qs
+    return qs.filter(**{f"{campo}lavoratore__committente__in": list(committenti)})
+
+
 class OperazioneNonValida(ValueError):
     pass
 
@@ -171,11 +180,12 @@ def espandi(nome: str, dati: bytes) -> list[tuple[str, bytes]]:
     return file
 
 
-def abbina(file: list[tuple[str, bytes]]) -> list[FileDaAbbinare]:
+def abbina(file: list[tuple[str, bytes]], committenti: list[int] | None = None) -> list[FileDaAbbinare]:
     """Trova il dipendente di ogni file dalla matricola nel nome (es. ``cedolino_00123_2026-11.pdf``):
-    vale un gruppo di cifre o lettere del nome uguale alla matricola, anche senza gli zeri iniziali."""
+    vale un gruppo di cifre o lettere del nome uguale alla matricola, anche senza gli zeri iniziali.
+    ``committenti``: si abbinano solo i dipendenti di questi committenti (None = tutti)."""
     per_matricola: dict[str, Dipendente] = {}
-    for d in Dipendente.objects.select_related("lavoratore"):
+    for d in nel_perimetro(Dipendente.objects.select_related("lavoratore"), committenti):
         per_matricola[d.matricola.upper()] = d
         per_matricola.setdefault(d.matricola.lstrip("0").upper() or "0", d)
     risultato = []
@@ -274,7 +284,12 @@ class VoceScadenza:
 
 
 def scadenzario(
-    oggi: dt.date | None = None, *, entro_giorni: int | None = None, solo_da_fare: bool = False, dipendente: Any = None
+    oggi: dt.date | None = None,
+    *,
+    entro_giorni: int | None = None,
+    solo_da_fare: bool = False,
+    dipendente: Any = None,
+    committenti: list[int] | None = None,
 ) -> list[VoceScadenza]:
     """Scadenze del personale attivo ancora valide (non rinnovate) e contratti a termine.
 
@@ -285,6 +300,7 @@ def scadenzario(
         "tipo", "dipendente__lavoratore"
     )
     contratti = Dipendente.objects.filter(attivo=True, data_cessazione=None).exclude(scadenza_contratto=None)
+    qs, contratti = nel_perimetro(qs, committenti, "dipendente__"), nel_perimetro(contratti, committenti)
     if dipendente is not None:
         qs, contratti = qs.filter(dipendente=dipendente), contratti.filter(pk=dipendente.pk)
     if entro_giorni is not None:
@@ -305,8 +321,8 @@ def scadenzario(
     return sorted(voci, key=lambda v: (v.data, v.dipendente.cognome, v.tipo))
 
 
-def riepilogo_scadenze(oggi: dt.date | None = None) -> dict[str, Any]:
-    voci = scadenzario(oggi, entro_giorni=90)
+def riepilogo_scadenze(oggi: dt.date | None = None, committenti: list[int] | None = None) -> dict[str, Any]:
+    voci = scadenzario(oggi, entro_giorni=90, committenti=committenti)
     return {
         "scadute": sum(1 for v in voci if v.giorni < 0),
         "entro_30": sum(1 for v in voci if 0 <= v.giorni <= 30),

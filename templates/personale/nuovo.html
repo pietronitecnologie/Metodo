@@ -11,6 +11,7 @@ La matricola è l'accesso al portale e deve essere unica.</p>
   <div class="form-check small mt-1">{{ form.non_attivi }}<label class="form-check-label" for="{{ form.non_attivi.id_for_label }}">{{ form.non_attivi.label }}</label></div>
   <div class="small text-muted my-2" id="nd-nota">oppure un nuovo lavoratore:</div>
   <div class="row g-2">
+    {% if form.mostra_committente %}<div class="col-12" id="nd-committente"><label class="form-label small mb-0" for="{{ form.committente.id_for_label }}">{{ form.committente.label }}</label>{{ form.committente }}{% for e in form.committente.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</div>{% else %}{{ form.committente }}{% endif %}
     <div class="col-sm-4"><label class="form-label small mb-0" for="{{ form.nome.id_for_label }}">Nome</label>{{ form.nome }}{% for e in form.nome.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</div>
     <div class="col-sm-4"><label class="form-label small mb-0" for="{{ form.cognome.id_for_label }}">Cognome</label>{{ form.cognome }}{% for e in form.cognome.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</div>
     <div class="col-sm-4"><label class="form-label small mb-0" for="{{ form.matricola.id_for_label }}">Matricola</label>{{ form.matricola }}{% for e in form.matricola.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</div>
@@ -29,6 +30,8 @@ La matricola è l'accesso al portale e deve essere unica.</p>
       c.readOnly = esistente;
       c.classList.toggle("bg-body-tertiary", esistente);
     });
+    var c = document.getElementById("nd-committente");
+    if (c) { c.hidden = esistente; }
     document.getElementById("nd-nota").textContent = esistente ? "dati del lavoratore scelto:" : "oppure un nuovo lavoratore:";
   }
   scelta.addEventListener("change", copia);

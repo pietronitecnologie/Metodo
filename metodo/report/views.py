@@ -80,9 +80,10 @@ def _scadenze_personale(request: HttpRequest) -> dict[str, object]:
     """Scadenzario del personale in dashboard: solo a chi ha la funzione riservata delle Risorse umane."""
     if not ha_permesso(request.user, F.PERSONALE_GESTIRE):
         return {}
+    from metodo.committenti import servizi as committenti
     from metodo.personale.servizi import riepilogo_scadenze
 
-    return {"scadenze_personale": riepilogo_scadenze()}
+    return {"scadenze_personale": riepilogo_scadenze(committenti=committenti.ids(request))}
 
 
 @require_GET
