@@ -17,6 +17,7 @@ FUSO = "Europe/Rome"
 # (nome, lavoro, ("intervallo", minuti) | ("orario", minuto, ora, giorni della settimana))
 LAVORI: list[tuple[str, str, tuple[Any, ...]]] = [
     ("Lettura casella ordini", "metodo.importazione.tasks.leggi_casella_ordini", ("intervallo", 30)),
+    ("Lettura casella ticket", "metodo.ticket.tasks.leggi_casella_ticket", ("intervallo", 5)),
     ("Ritenta email in coda", "metodo.comunicazioni.tasks.ritenta_email_in_coda", ("intervallo", 5)),
     ("Report pianificazione", "metodo.pianificazione.tasks.invia_report_pianificazione", ("orario", "0", "6", "1-5")),
     ("Pulizia del registro", "metodo.registro.tasks.pulisci_registro", ("orario", "17", "3", "*")),
@@ -37,7 +38,7 @@ def pianificazione(regola: tuple[Any, ...]) -> dict[str, Any]:
 
 
 class Command(BaseCommand):
-    help = "Crea i lavori periodici mancanti (lettura ordini, coda email, report, pulizia del registro)."
+    help = "Crea i lavori periodici mancanti (lettura ordini e ticket, coda email, report, pulizia del registro)."
 
     def add_arguments(self, parser: Any) -> None:
         parser.add_argument("--ripristina", action="store_true", help="Rimette orari e frequenze predefiniti")

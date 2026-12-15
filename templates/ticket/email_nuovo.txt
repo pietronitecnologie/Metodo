@@ -1,0 +1,9 @@
+È stato aperto per email il ticket n. {{ t.pk }}.
+
+Da: {{ t.email_mittente }}
+Cliente: {{ t.committente }}
+Oggetto: {{ t.titolo }}
+
+{{ t.descrizione|truncatechars:2000 }}
+
+Apri il ticket: {{ url }}

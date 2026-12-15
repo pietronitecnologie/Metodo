@@ -11,6 +11,7 @@ class Area(models.TextChoices):
     IMPORTAZIONE = "IMP", "Importazione ordini"
     EMAIL = "EML", "Email in uscita"
     PRELIEVO = "PRE", "Prelievo e allineamento da Metodo"
+    TICKET = "TIK", "Ticket da email"
 
 
 class Livello(models.TextChoices):

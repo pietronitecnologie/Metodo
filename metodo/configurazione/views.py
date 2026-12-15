@@ -108,6 +108,19 @@ def prova_casella(request: HttpRequest) -> HttpResponse:
 
 @require_POST
 @richiede_permesso(F.CONFIGURAZIONE)
+def prova_casella_ticket(request: HttpRequest) -> HttpResponse:
+    """Prova la casella dei ticket con i valori scritti nel form. Non salva nulla e non legge i messaggi."""
+    from metodo.importazione import posta
+    from metodo.ticket import posta as posta_ticket
+
+    prefisso = Gruppo.TICKET_CASELLA.name.lower()
+    dati = {k.removeprefix(f"{prefisso}-"): v for k, v in request.POST.items() if k.startswith(f"{prefisso}-")}
+    esito = posta.prova_connessione(posta_ticket.parametri(modulo=dati))
+    return render(request, "configurazione/_esito_prova.html", {"esito": esito})
+
+
+@require_POST
+@richiede_permesso(F.CONFIGURAZIONE)
 def prova_email(request: HttpRequest) -> HttpResponse:
     """Spedisce un'email di prova con i valori scritti nella pagina (password vuota = quella salvata)."""
     from metodo.comunicazioni.email import prova_invio

@@ -60,6 +60,13 @@ settimanale</strong> di ogni reparto si imposta nella scheda del reparto.</div>
             <div class="esito-prova small"></div>
           </div>
           <div class="form-text mb-2">La prova usa i valori scritti qui sopra (anche se non ancora salvati) e non legge né modifica i messaggi.</div>
+          {% elif campo.name == "ticket.casella_mittenti" %}
+          <div class="d-flex align-items-start gap-2 mb-2">
+            <button type="button" class="btn btn-sm btn-outline-primary text-nowrap" hx-post="{% url 'configurazione:prova_casella_ticket' %}"
+                    hx-include="closest form" hx-target="next .esito-prova" hx-indicator="this">Prova connessione</button>
+            <div class="esito-prova small"></div>
+          </div>
+          <div class="form-text mb-2">La prova usa i valori scritti qui sopra (anche se non ancora salvati) e non legge né modifica i messaggi.</div>
           {% elif campo.name == "client.menu" or campo.name == "client.scorciatoie" %}
           <div class="d-flex gap-2 mb-2">
             <button type="button" class="btn btn-sm btn-outline-secondary"

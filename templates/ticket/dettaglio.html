@@ -13,7 +13,7 @@
     <div class="card mb-3"><div class="card-body py-2"><div class="row dm-dati">
       <div class="col-6 col-md-3"><div class="text-muted">Ordine</div>{% if t.ordine %}<a href="{{ t.ordine.get_absolute_url }}">{{ t.ordine.codice_breve }}</a>{% if t.riga %} · riga {{ t.riga.n_riga }} <span class="text-muted">({{ t.riga.articolo }})</span>{% endif %}{% else %}—{% endif %}</div>
       <div class="col-6 col-md-3"><div class="text-muted">Categoria</div>{{ t.get_categoria_display }}</div>
-      <div class="col-6 col-md-3"><div class="text-muted">Aperto</div>{{ t.aperto_il|date:"d/m/Y H:i" }}<div class="small">{{ t.aperto_da|nome_utente }}</div></div>
+      <div class="col-6 col-md-3"><div class="text-muted">Aperto</div>{{ t.aperto_il|date:"d/m/Y H:i" }}<div class="small">{{ t.aperto_da|nome_utente:t.email_mittente }}</div>{% if t.email_mittente and t.aperto_da %}<div class="small text-muted">per email</div>{% endif %}</div>
       <div class="col-6 col-md-3"><div class="text-muted">Assegnato a</div>{% if t.assegnato_a %}{{ t.assegnato_a|nome_utente }}{% else %}—{% endif %}</div>
       <div class="col-6 col-md-3"><div class="text-muted">Preso in carico</div>{{ t.preso_in_carico_il|date:"d/m/Y H:i"|default:"—" }}</div>
       <div class="col-6 col-md-3"><div class="text-muted">Chiuso</div>{% if t.chiuso_il %}{{ t.chiuso_il|date:"d/m/Y H:i" }}<div class="small">{{ t.chiuso_da|nome_utente }}</div>{% else %}—{% endif %}</div>
@@ -32,6 +32,11 @@
       </div></div>
 
     {% if t.descrizione %}<div class="card mb-3"><div class="card-header"><strong>Descrizione</strong></div><div class="card-body" style="white-space: pre-wrap">{{ t.descrizione }}</div></div>{% endif %}
+    {% if allegati %}<div class="card mb-3"><div class="card-header"><strong>Allegati</strong></div>
+      <ul class="list-group list-group-flush small">{% for a in allegati %}<li class="list-group-item d-flex gap-2">
+        <a class="me-auto" href="{% url 'ticket:allegato' a.pk %}" target="_blank" rel="noopener">{{ a.nome }}</a>
+        <span class="text-muted">{{ a.dimensione|filesizeformat }} · {{ a.caricato_il|date:"d/m/Y H:i" }}</span>
+        <a href="{% url 'ticket:allegato' a.pk %}?scarica=1">Scarica</a></li>{% endfor %}</ul></div>{% endif %}
     {% if t.soluzione %}<div class="card mb-3 border-success"><div class="card-header"><strong>Soluzione</strong></div><div class="card-body" style="white-space: pre-wrap">{{ t.soluzione }}</div></div>{% endif %}
 
     <div class="card mb-3"><div class="card-header"><strong>Cronologia</strong></div>

@@ -88,6 +88,9 @@ class Ticket(models.Model):
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="ticket_chiusi"
     )
     soluzione = models.TextField("soluzione", blank=True)
+    # Ticket aperti per email: chi ha scritto e il Message-ID (per non aprire due volte lo stesso ticket).
+    email_mittente = models.CharField("email del mittente", max_length=254, blank=True, default="")
+    message_id = models.CharField(max_length=500, blank=True, default="", db_index=True)
 
     objects = TicketQuerySet.as_manager()
     history = HistoricalRecords()
@@ -124,9 +127,38 @@ class EventoTicket(models.Model):
     autore = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True)
     momento = models.DateTimeField(default=timezone.now)
     testo = models.TextField(blank=True)
+    message_id = models.CharField(max_length=500, blank=True, default="", db_index=True)  # commenti per email
 
     class Meta:
         ordering = ["momento", "pk"]
 
     def __str__(self) -> str:
         return f"{self.get_tipo_display()} #{self.ticket_id}"
+
+
+def percorso_allegato(instance: AllegatoTicket, nome: str) -> str:
+    """Nome casuale in una cartella non pubblica: gli allegati si scaricano solo dalla vista con i permessi."""
+    import uuid
+    from pathlib import PurePath
+
+    return f"ticket/{instance.ticket_id}/{uuid.uuid4().hex}{PurePath(nome).suffix.lower()[:10]}"
+
+
+class AllegatoTicket(models.Model):
+    """File arrivati con le email del ticket."""
+
+    ticket = models.ForeignKey(Ticket, on_delete=models.CASCADE, related_name="allegati")
+    evento = models.ForeignKey(EventoTicket, on_delete=models.SET_NULL, null=True, blank=True, related_name="allegati")
+    file = models.FileField(upload_to=percorso_allegato, max_length=255)
+    nome = models.CharField(max_length=255)
+    tipo = models.CharField(max_length=100, blank=True, default="")
+    dimensione = models.PositiveIntegerField(default=0)
+    caricato_il = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["caricato_il", "pk"]
+        verbose_name = "allegato del ticket"
+        verbose_name_plural = "allegati dei ticket"
+
+    def __str__(self) -> str:
+        return self.nome

@@ -77,6 +77,7 @@ class Gruppo(StrEnum):
     CLIENT = "Client desktop"
     MAGAZZINO = "Magazzino"
     TICKET = "Ticket"
+    TICKET_CASELLA = "Ticket da email (casella IMAP)"
 
 
 @dataclass(frozen=True)
@@ -491,6 +492,81 @@ PARAMETRI: tuple[Parametro, ...] = (
         "Mittenti ammessi",
         "Si importano solo gli ordini inviati da questi indirizzi; gli altri messaggi vengono scartati e "
         "registrati. Vuoto = qualunque mittente.",
+    ),
+    # --- Ticket da email ----------------------------------------------------------------
+    Parametro(
+        "ticket.casella_server",
+        Tipo.TESTO,
+        Gruppo.TICKET_CASELLA,
+        "Server IMAP",
+        "Server della casella a cui si scrive per aprire un ticket (es. mail.azienda.it). Vuoto = funzione spenta.",
+        default="",
+    ),
+    Parametro(
+        "ticket.casella_porta", Tipo.INTERO, Gruppo.TICKET_CASELLA, "Porta", "993 con SSL.", default=993, minimo=1
+    ),
+    Parametro(
+        "ticket.casella_ssl", Tipo.BOOLEANO, Gruppo.TICKET_CASELLA, "Connessione cifrata (SSL/TLS)", "", default=True
+    ),
+    Parametro(
+        "ticket.casella_utente",
+        Tipo.TESTO,
+        Gruppo.TICKET_CASELLA,
+        "Utente / indirizzo della casella",
+        "L'indirizzo a cui scrivere per aprire un ticket (es. ticket@azienda.it): è anche il «rispondi a» delle "
+        "conferme.",
+        default="",
+    ),
+    Parametro(
+        "ticket.casella_password",
+        Tipo.SEGRETO,
+        Gruppo.TICKET_CASELLA,
+        "Password",
+        "Salvata cifrata e mai mostrata. Lascia vuoto per non cambiarla.",
+    ),
+    Parametro(
+        "ticket.casella_cartella", Tipo.TESTO, Gruppo.TICKET_CASELLA, "Cartella", "Di solito INBOX.", default="INBOX"
+    ),
+    Parametro(
+        "ticket.casella_mittenti",
+        Tipo.LISTA_EMAIL,
+        Gruppo.TICKET_CASELLA,
+        "Mittenti ammessi",
+        "Solo questi indirizzi possono aprire ticket per email (oltre agli utenti di Metodo con quell'email). "
+        "Vuoto = qualunque mittente.",
+    ),
+    Parametro(
+        "ticket.casella_attiva",
+        Tipo.BOOLEANO,
+        Gruppo.TICKET_CASELLA,
+        "Lettura automatica attiva",
+        "Legge la casella ogni pochi minuti (Amministrazione → Lavori e report programmati).",
+        default=True,
+    ),
+    Parametro(
+        "ticket.conferma_mittente",
+        Tipo.BOOLEANO,
+        Gruppo.TICKET_CASELLA,
+        "Conferma al mittente",
+        "Risponde a chi ha scritto con il numero del ticket. Le risposte con «[Ticket #N]» nell'oggetto diventano "
+        "commenti di quel ticket.",
+        default=True,
+    ),
+    Parametro(
+        "ticket.notifica_nuovi",
+        Tipo.LISTA_EMAIL,
+        Gruppo.TICKET_CASELLA,
+        "Avvisa di un nuovo ticket da email",
+        "Questi indirizzi ricevono un avviso per ogni ticket aperto per email. Vuoto = nessun avviso.",
+    ),
+    Parametro(
+        "ticket.dimensione_massima_allegato_mb",
+        Tipo.INTERO,
+        Gruppo.TICKET_CASELLA,
+        "Dimensione massima di un allegato (MB)",
+        "Gli allegati più grandi non vengono salvati (il ticket si apre comunque, con una nota).",
+        default=15,
+        minimo=1,
     ),
     # --- Comunicazioni ------------------------------------------------------------------
     Parametro(

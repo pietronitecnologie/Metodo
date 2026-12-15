@@ -173,6 +173,7 @@ def dettaglio(request: HttpRequest, pk: int) -> HttpResponse:
         {
             "t": t,
             "eventi": t.eventi.select_related("autore"),
+            "allegati": t.allegati.all(),
             "commento": CommentoForm(),
             "puo_commentare": ha_permesso(utente, F.TICKET_APRIRE, F.TICKET_GESTIRE),
             "puo_lavorare": servizi.puo_lavorare(utente, t),
@@ -184,6 +185,32 @@ def dettaglio(request: HttpRequest, pk: int) -> HttpResponse:
             "Stato": Stato,
         },
     )
+
+
+@require_GET
+@richiede_permesso(F.TICKET_VEDERE, F.TICKET_GESTIRE)
+def allegato(request: HttpRequest, pk: int) -> HttpResponse:
+    """Un allegato arrivato per email: solo a chi vede il ticket."""
+    from django.http import FileResponse, Http404
+
+    from .models import AllegatoTicket
+
+    a = get_object_or_404(AllegatoTicket, pk=pk)
+    get_object_or_404(_visibili(request, Ticket.objects.all()), pk=a.ticket_id)
+    try:
+        aperto = a.file.open("rb")
+    except (FileNotFoundError, OSError) as exc:
+        raise Http404("File non disponibile.") from exc
+    r = FileResponse(
+        aperto,
+        content_type=a.tipo or "application/octet-stream",
+        as_attachment=request.GET.get("scarica") == "1",
+        filename=a.nome or "allegato",
+    )
+    r["X-Content-Type-Options"] = "nosniff"
+    r["Content-Security-Policy"] = "sandbox"  # un HTML allegato non esegue script nel sito
+    r["Cache-Control"] = "private, max-age=3600"
+    return r
 
 
 @require_POST

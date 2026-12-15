@@ -1,0 +1,8 @@
+Buongiorno,
+
+abbiamo ricevuto la sua richiesta e abbiamo aperto il ticket n. {{ t.pk }}:
+
+  {{ t.titolo }}
+
+La terremo aggiornata. Per aggiungere informazioni o allegati risponda a questa email lasciando
+«[Ticket #{{ t.pk }}]» nell'oggetto: il messaggio verrà aggiunto al ticket.
