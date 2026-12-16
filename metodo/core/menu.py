@@ -36,9 +36,9 @@ MENU: tuple[Sezione, ...] = (
         "produzione",
         (
             Voce("Elenco ordini", "ordini:lista", (F.ORDINI_VEDERE,)),
-            Voce("Ricerca articoli", "ordini:articoli", (F.ORDINI_VEDERE,)),
-            Voce("Agenda ordini", "pianificazione:agenda", (F.AGENDA,)),
             Voce("Agenda pulsanti", "pianificazione:agenda_pulsanti", (F.AGENDA,)),
+            Voce("Agenda ordini", "pianificazione:agenda", (F.AGENDA,)),
+            Voce("Elenco articoli", "ordini:articoli", (F.ORDINI_VEDERE,)),
             Voce("Ticket", "ticket:lista", (F.TICKET_VEDERE, F.TICKET_GESTIRE)),
             Voce("Pianificazione", "pianificazione:pagina", (F.PIANIFICAZIONE,)),
             Voce("Tabulato settimanale", "pianificazione:tabulato_settimanale", (F.PIANIFICAZIONE,)),
@@ -49,9 +49,9 @@ MENU: tuple[Sezione, ...] = (
         "consegna",
         (
             Voce("Consegna", "consegne:pagina", (F.CONSEGNA,)),
-            Voce("Bolle", "consegne:bolle", (F.DDT,)),
-            Voce("DDT", "consegne:ddt", (F.DDT,)),
-            Voce("Numerazioni delle bolle", "consegne:numerazioni_bolle", (F.DDT_NUMERAZIONI,)),
+            Voce("File tecnico", "consegne:ddt", (F.DDT,)),
+            Voce("Bolle di trasporto", "consegne:bolle", (F.DDT,)),
+            Voce("Numerazione delle bolle", "consegne:numerazioni_bolle", (F.DDT_NUMERAZIONI,)),
         ),
     ),
     Sezione(

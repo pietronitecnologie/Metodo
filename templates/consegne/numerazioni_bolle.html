@@ -1,8 +1,8 @@
 {% extends "base.html" %}
-{% block titolo %}Numerazioni delle bolle{% endblock %}
+{% block titolo %}Numerazione delle bolle{% endblock %}
 {% block contenuto %}
 <div class="d-flex align-items-center gap-2 mb-2">{% url 'consegne:bolle' as url_indietro %}{% include "_indietro.html" with url=url_indietro etichetta="Bolle" classi="btn-outline-secondary" %}
-  <h1 class="h4 mb-0">Numerazioni delle bolle</h1></div>
+  <h1 class="h4 mb-0">Numerazione delle bolle</h1></div>
 <p class="small text-muted">Ogni numerazione ha un formato ({numero} = progressivo dell'anno, {anno} = anno: es. <code>{numero}/{anno}</code>,
 <code>B{numero}</code>) e riparte da 1 ogni anno. Una numerazione può valere per un solo cliente o per tutti; la <b>predefinita</b> è
 proposta nell'emissione. Per partire da un numero (es. 120, perché fino al 119 le bolle le faceva un altro programma) imposta

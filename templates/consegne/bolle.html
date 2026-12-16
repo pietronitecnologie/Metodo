@@ -1,7 +1,7 @@
 {% extends "base.html" %}
-{% block titolo %}Bolle{% endblock %}
+{% block titolo %}Bolle di trasporto{% endblock %}
 {% block contenuto %}
-<div class="d-flex flex-wrap align-items-center gap-2 mb-2"><h1 class="h4 me-auto mb-0">Bolle</h1>
+<div class="d-flex flex-wrap align-items-center gap-2 mb-2"><h1 class="h4 me-auto mb-0">Bolle di trasporto</h1>
   {% if perms.core.ddt_numerazioni %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'consegne:numerazioni_bolle' %}">Numerazioni</a>{% endif %}</div>
 <p class="small text-muted">Righe segnate come consegnate e non ancora in un DDT. Scegli le righe, la numerazione e i dati del trasporto:
 Metodo emette la bolla con il numero successivo, le intestazioni prese dalle anagrafiche e la prepara per la stampa.</p>

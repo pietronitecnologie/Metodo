@@ -170,9 +170,9 @@ Il pulsante **←** in alto nelle pagine (ordine, DDT, anagrafiche…) torna all
 arrivato**, con i filtri com'erano, qualunque fosse: elenco ordini, agenda, report, un altro ordine. Se apri la
 pagina direttamente (link, nuova scheda) porta all'elenco della sezione.
 
-### Ricerca articoli
+### Elenco articoli
 
-**Produzione → Ricerca articoli** usa gli stessi filtri dell'elenco ordini ma mostra una riga per ogni articolo
+**Produzione → Elenco articoli** usa gli stessi filtri dell'elenco ordini ma mostra una riga per ogni articolo
 degli ordini trovati: **articolo** (prima colonna), descrizione, **ordine** (clic per aprirlo), **numero di riga**
 nell'ordine, quantità, scadenza e stato. Con il filtro *Articolo* restano solo le righe di quell'articolo (basta
 una parte del codice). Gli articoli a **metri** (unità di misura *Metri* nell'anagrafica articoli, es. i cavi)
@@ -316,9 +316,22 @@ L'elenco mostra solo gli ordini che hanno davvero qualcosa da consegnare.
 **Consegne effettuate** mostra lo storico: numero, data, utente, selezione e file della bolla, sempre
 riscaricabile.
 
-### Bolle
+### File tecnico
 
-**Spedizioni → Bolle** emette le bolle (documenti di trasporto) direttamente da Metodo, per qualsiasi cliente.
+**Spedizioni → File tecnico** collega le righe consegnate al DDT emesso con il **gestionale esterno** e invia il file
+tecnico.
+
+1. Emetti il DDT con il gestionale esterno.
+2. In **Spedizioni → File tecnico** seleziona le righe consegnate che vanno in quel DDT.
+3. Scrivi **numero** e **data** del DDT e premi **Registra e invia il file tecnico**. Numero + anno devono
+   essere unici.
+
+**DDT registrati** elenca i DDT con il file tecnico e lo stato dell'invio; **Reinvia** ripete l'invio non
+riuscito.
+
+### Bolle di trasporto
+
+**Spedizioni → Bolle di trasporto** emette le bolle (documenti di trasporto) direttamente da Metodo, per qualsiasi cliente.
 
 1. Le righe sono quelle segnate come consegnate (*Consegna*) e non ancora in un DDT; una bolla è di un solo
    cliente: se ce n'è più d'uno, in alto si sceglie il cliente.
@@ -340,24 +353,11 @@ del Fornitore). All'emissione vengono fotografate nella bolla: ristampata, resta
 cambiano. Sotto c'è l'elenco delle **bolle emesse**, con *Stampa* e *Annulla* (con il motivo): una bolla
 annullata resta con la scritta ANNULLATA, il suo numero non si riusa e le sue righe tornano da mettere in bolla.
 
-**Spedizioni → Numerazioni delle bolle** (permesso *Numerazioni delle bolle*): ogni numerazione ha un nome, un
+**Spedizioni → Numerazione delle bolle** (permesso *Numerazioni delle bolle*): ogni numerazione ha un nome, un
 formato (`{numero}` = progressivo dell'anno, `{anno}` = anno: es. `{numero}/{anno}`, `B{numero}`), vale per un
 cliente o per tutti, può essere la predefinita e riparte da 1 ogni anno. Per partire da un numero (es. 120,
 perché fino al 119 le bolle le faceva un altro programma) si imposta l'**ultimo numero usato** a 119; non si può
 scendere sotto una bolla già emessa. Due numerazioni non possono avere lo stesso formato.
-
-### DDT
-
-**Spedizioni → DDT** collega le righe consegnate al DDT emesso con il **gestionale esterno** e invia il file
-tecnico.
-
-1. Emetti il DDT con il gestionale esterno.
-2. In **Spedizioni → DDT** seleziona le righe consegnate che vanno in quel DDT.
-3. Scrivi **numero** e **data** del DDT e premi **Registra e invia il file tecnico**. Numero + anno devono
-   essere unici.
-
-**DDT registrati** elenca i DDT con il file tecnico e lo stato dell'invio; **Reinvia** ripete l'invio non
-riuscito.
 
 ### Importazione ordini
 

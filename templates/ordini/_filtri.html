@@ -1,4 +1,4 @@
-{# Filtri comuni a Elenco ordini e Ricerca articoli: azione = indirizzo, bersaglio = id della tabella #}
+{# Filtri comuni a Elenco ordini e Elenco articoli: azione = indirizzo, bersaglio = id della tabella #}
 <form class="card card-body mb-3 py-2" method="get" hx-get="{{ azione }}" hx-target="#{{ bersaglio }}"
       hx-push-url="true" hx-indicator="#cerca-ordini">
   <div class="row g-2 align-items-end">
