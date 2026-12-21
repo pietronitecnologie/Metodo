@@ -161,6 +161,9 @@ premi **Cerca** (o Invio).
   Puoi segnarne quanti vuoi: segnarne un altro non toglie i precedenti. Un segnalibro si toglie solo con un altro
   clic sullo stesso 🔖, oppure tutti insieme uscendo da Metodo. Se un ordine segnato è in un'altra pagina
   dell'elenco, in alto compare il link per andarci.
+- **Tornare dove eri**: se apri una commessa dall'elenco ordini, dall'Agenda ordini, dall'Agenda pulsanti o
+  dall'elenco articoli, tornando indietro (con il pulsante ← in alto o con quello del browser) la pagina si
+  riporta all'altezza di quella commessa, che lampeggia un istante: non perdi il segno.
 
 Nel dettaglio dell'ordine, **Stampa** apre in una nuova scheda la pagina di stampa con solo l'intestazione
 dell'ordine e le righe attive (articolo, descrizione, quantità in pezzi o metri, scadenza; il prezzo solo a chi

@@ -462,3 +462,9 @@ tr.dm-marcata .dm-marca, .card-agenda.dm-marcata .dm-marca { opacity: 1; filter:
   .dm-filtri-ticket > .input-group { flex: 1 1 100%; width: 100% !important; }
   .dm-filtri-ticket > .input-group > input { flex: 1 1 auto !important; width: auto !important; min-width: 0; }
 }
+
+/* Ritorno dalla commessa all'elenco: la riga (o la scheda dell'agenda) appena lasciata lampeggia. */
+@keyframes dm-ritorno { from { box-shadow: 0 0 0 3px #0d6efd; } to { box-shadow: 0 0 0 3px transparent; } }
+tr.dm-ritorno > td { animation: dm-ritorno-sfondo 2.5s ease-out; }
+@keyframes dm-ritorno-sfondo { from { background-color: #cfe2ff; } to { background-color: inherit; } }
+.card-agenda.dm-ritorno { animation: dm-ritorno 2.5s ease-out; }

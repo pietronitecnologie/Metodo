@@ -356,3 +356,47 @@ document.addEventListener("htmx:afterSettle", function (ev) {
   });
   controlla();
 })();
+
+
+// Elenco ordini, agenda, elenco articoli: aprendo una commessa si ricorda dove si era; tornando indietro (con il
+// pulsante «indietro» o con quello del browser) la pagina si riporta all'altezza di quella commessa, evidenziata.
+(function () {
+  const CHIAVE = "dm-ritorno";
+  const VALIDITA = 4 * 60 * 60 * 1000; // ms
+  const ORDINE = /^\/ordini\/\d+\/?$/;
+
+  function leggi() {
+    try { return JSON.parse(sessionStorage.getItem(CHIAVE) || "null"); } catch (e) { return null; }
+  }
+  function scrivi(v) {
+    try { v ? sessionStorage.setItem(CHIAVE, JSON.stringify(v)) : sessionStorage.removeItem(CHIAVE); } catch (e) { /* niente */ }
+  }
+
+  document.addEventListener("click", function (ev) {
+    const a = ev.target.closest && ev.target.closest("a[href]");
+    if (!a || a.target === "_blank") return;
+    let url;
+    try { url = new URL(a.href, location.href); } catch (e) { return; }
+    if (url.origin !== location.origin || !ORDINE.test(url.pathname) || ORDINE.test(location.pathname)) return;
+    scrivi({ pagina: location.pathname, ordine: url.pathname, y: window.scrollY, quando: Date.now() });
+  }, true);
+
+  function ripristina() {
+    const r = leggi();
+    if (!r || r.pagina !== location.pathname || Date.now() - r.quando > VALIDITA) return false;
+    const voce = Array.prototype.find.call(document.querySelectorAll("a[href]"), function (a) {
+      try { return new URL(a.href, location.href).pathname === r.ordine; } catch (e) { return false; }
+    });
+    if (!voce) return false;
+    scrivi(null);
+    const bersaglio = voce.closest("tr, .card-agenda") || voce;
+    bersaglio.scrollIntoView({ block: "center" });
+    bersaglio.classList.add("dm-ritorno");
+    setTimeout(function () { bersaglio.classList.remove("dm-ritorno"); }, 2500);
+    return true;
+  }
+  // Dopo dmVaiAllaMarcata (registrata prima), così vince la commessa appena lasciata.
+  document.addEventListener("DOMContentLoaded", ripristina);
+  window.addEventListener("pageshow", function (ev) { if (ev.persisted) ripristina(); });
+  document.addEventListener("htmx:afterSettle", function () { ripristina(); });
+})();
