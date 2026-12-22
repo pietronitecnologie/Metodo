@@ -53,6 +53,10 @@ Tutte le tabelle si possono:
 Ordinamento e filtro agiscono sulle righe mostrate nella pagina; per cercare tra tutti i dati usa i filtri e
 il pulsante **Cerca** della pagina.
 
+Ordinamento e filtri di colonna **restano** anche quando un'azione su una riga ricarica la pagina (per esempio
+**Ricevi** o **Elimina** in Richiesta materiali) o quando la ricarichi. Aprendo la pagina dal menu o da un altro
+collegamento si riparte dall'ordine e dalla tabella senza filtri.
+
 ### Annunci
 
 Gli amministratori possono pubblicare annunci (fermi macchina, scadenze, avvisi): compaiono in cima alla

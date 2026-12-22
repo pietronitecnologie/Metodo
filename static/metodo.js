@@ -88,6 +88,45 @@
     var re = new RegExp("^" + testo.split("*").map(function (p) { return p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }).join("[\\s\\S]*") + "$");
     return function (v) { return re.test(v); };
   }
+  // Ordinamento e filtri delle tabelle ordinate nel browser restano anche dopo un'azione che ricarica la pagina
+  // (es. Ricevi o Elimina una riga): si ricordano per questa scheda, per indirizzo e per tabella.
+  function chiaveStato(tabella) {
+    var tutte = Array.prototype.indexOf.call(document.querySelectorAll(".dm-contenuto table"), tabella);
+    return "dm-tabella:" + location.pathname + location.search + ":" + tutte;
+  }
+  function leggiStato(tabella) {
+    try { return JSON.parse(sessionStorage.getItem(chiaveStato(tabella)) || "null") || {}; } catch (e) { return {}; }
+  }
+  function salvaStato(tabella, cambia) {
+    try {
+      var st = leggiStato(tabella);
+      cambia(st);
+      sessionStorage.setItem(chiaveStato(tabella), JSON.stringify(st));
+    } catch (e) { /* senza archivio del browser si lavora come prima */ }
+  }
+  // Solo se si torna sulla stessa pagina (azione su una riga che la ricarica, o ricarica): aprendola dal menu o da
+  // un altro link riparte pulita.
+  function stessaPagina() {
+    try {
+      var nav = performance.getEntriesByType("navigation")[0];
+      if (nav && nav.type === "reload") return true;
+      var da = new URL(document.referrer);
+      return da.origin === location.origin && da.pathname + da.search === location.pathname + location.search;
+    } catch (e) { return false; }
+  }
+  function ripristinaStato(tabella) {
+    if (!stessaPagina()) { try { sessionStorage.removeItem(chiaveStato(tabella)); } catch (e) { /* niente */ } return; }
+    var st = leggiStato(tabella), celle = tabella.tHead.rows[0].cells, filtrata = false;
+    Object.keys(st.filtri || {}).forEach(function (i) {
+      var campo = celle[i] && celle[i].querySelector(".dm-filtro-colonna");
+      if (campo && st.filtri[i]) { campo.value = st.filtri[i]; filtrata = true; }
+    });
+    if (filtrata) { tabella.classList.add("dm-filtri-aperti"); filtra(tabella); }
+    if (st.ordina && celle[st.ordina.i] && celle[st.ordina.i].classList.contains("dm-th-ordina")) {
+      ordina(tabella, st.ordina.i, celle[st.ordina.i], true);
+      if (st.ordina.verso === -1) ordina(tabella, st.ordina.i, celle[st.ordina.i], true);
+    }
+  }
   function filtra(tabella) {
     var filtri = Array.prototype.map.call(tabella.tHead.rows[0].cells, function (th) {
       var i = th.querySelector(".dm-filtro-colonna");
@@ -112,8 +151,9 @@
       info.textContent = visibili + " di " + totali + " righe";
     } else if (info) info.remove();
   }
-  function ordina(tabella, indice, th) {
+  function ordina(tabella, indice, th, daRipristino) {
     var verso = th.getAttribute("aria-sort") === "ascending" ? -1 : 1;
+    if (!daRipristino) salvaStato(tabella, function (st) { st.ordina = { i: indice, verso: verso }; });
     Array.prototype.forEach.call(tabella.tHead.rows[0].cells, function (c) { c.removeAttribute("aria-sort"); });
     th.setAttribute("aria-sort", verso === 1 ? "ascending" : "descending");
     Array.prototype.forEach.call(tabella.tBodies, function (corpo) {
@@ -193,12 +233,14 @@
           }
           ordina(t, i, th);
         });
-        campo.addEventListener("input", function () { filtra(t); });
+        var ricorda = function () { salvaStato(t, function (st) { st.filtri = st.filtri || {}; st.filtri[i] = campo.value; }); };
+        campo.addEventListener("input", function () { filtra(t); ricorda(); });
         campo.addEventListener("keydown", function (e) {
-          if (e.key === "Escape") { campo.value = ""; filtra(t); if (!t.classList.contains("dm-filtrata")) t.classList.remove("dm-filtri-aperti"); }
+          if (e.key === "Escape") { campo.value = ""; filtra(t); ricorda(); if (!t.classList.contains("dm-filtrata")) t.classList.remove("dm-filtri-aperti"); }
           if (e.key === "Enter") e.preventDefault();
         });
       });
+      if (!server) ripristinaStato(t);
     });
   }
 
