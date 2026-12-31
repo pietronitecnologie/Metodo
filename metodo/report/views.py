@@ -278,6 +278,86 @@ def prezzi(request: HttpRequest) -> HttpResponse:
 
 
 @require_GET
+@richiede_permesso(F.REPORT_FATTURAZIONE)
+def fatturazione(request: HttpRequest) -> HttpResponse:
+    """Dati per la fatturazione, mese per mese di un anno."""
+    oggi = timezone.localdate()
+    v = request.GET.get("anno", "")
+    anno = int(v) if v.isdigit() and 2000 <= int(v) <= oggi.year + 1 else oggi.year
+    dati = servizi.dati_fatturazione(anno, committenti.ids(request))
+    if request.GET.get("formato") == "xlsx":
+        righe = [
+            [
+                f"{MESI_NOMI[m.mese.month]} {anno}",
+                m.commesse_t,
+                m.valore_r,
+                m.ticket,
+                m.valore_scorporate,
+                m.righe_scorporate,
+                m.conguaglio,
+                m.righe_conguaglio,
+            ]
+            for m in dati["mesi"]
+        ]
+        t = dati["totale"]
+        righe.append(
+            [
+                f"Totale {anno}",
+                t.commesse_t,
+                t.valore_r,
+                t.ticket,
+                t.valore_scorporate,
+                t.righe_scorporate,
+                t.conguaglio,
+                t.righe_conguaglio,
+            ]
+        )
+        return _xlsx(
+            f"DatiFatturazione_{anno}.xlsx",
+            [
+                "Mese",
+                "Commesse T",
+                "Valore commesse R",
+                "Ticket",
+                "Valore da scorporare",
+                "Righe scorporate",
+                "Conguaglio anagrafica",
+                "Righe con prezzo diverso",
+            ],
+            righe,
+        )
+    return render(
+        request,
+        "report/fatturazione.html",
+        {
+            **dati,
+            "anno": anno,
+            "anni": list(range(oggi.year, max(oggi.year - 6, 1999), -1)),
+            "puo_prezzi": ha_permesso(request.user, F.REPORT_PREZZI),
+            "puo_ticket": ha_permesso(request.user, F.TICKET_VEDERE, F.TICKET_GESTIRE),
+            **_ambito(request),
+        },
+    )
+
+
+MESI_NOMI = (
+    "",
+    "Gennaio",
+    "Febbraio",
+    "Marzo",
+    "Aprile",
+    "Maggio",
+    "Giugno",
+    "Luglio",
+    "Agosto",
+    "Settembre",
+    "Ottobre",
+    "Novembre",
+    "Dicembre",
+)
+
+
+@require_GET
 @richiede_permesso(F.REPORT_MATERIALE)
 def settimane(request: HttpRequest) -> HttpResponse:
     """Dalla settimana corrente alle precedenti (quante: impostazioni del cliente → Produzione): ore in scadenza e

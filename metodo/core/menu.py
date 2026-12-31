@@ -123,6 +123,7 @@ MENU: tuple[Sezione, ...] = (
             Voce("Puntualità e arretrato", "report:puntualita", (F.REPORT_PRODUTTIVITA,)),
             Voce("Ore per lavoratore", "report:ore_lavoratori", (F.TIMBRATURE_VEDERE,)),
             Voce("Controllo prezzi", "report:prezzi", (F.REPORT_PREZZI,)),
+            Voce("Dati per fatturazione", "report:fatturazione", (F.REPORT_FATTURAZIONE,)),
         ),
     ),
     Sezione(

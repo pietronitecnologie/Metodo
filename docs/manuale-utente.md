@@ -463,6 +463,20 @@ Registra il materiale che arriva dai fornitori.
   - In rosso dove si è consegnato meno di quanto scadeva.
 - **Controllo prezzi**: confronta il prezzo delle righe con il prezzo di riferimento dell'articolo, sulle righe
   in lavorazione (da correggere prima di consegnare) o su quelle già consegnate.
+- **Dati per fatturazione** (permesso *Dati per fatturazione*, già nel profilo *Amministrazione*): per l'anno
+  scelto, una riga per mese con il totale dell'anno, anche in Excel. Si contano le righe **messe in bolla** nel
+  mese (data di consegna), escluse le annullate, del cliente scelto in alto:
+  - **Commesse T**: numero di ordini Pulsanti (appendice T) con almeno una riga consegnata nel mese; una
+    commessa consegnata in due mesi conta in entrambi;
+  - **Valore commesse R**: quantità × prezzo delle righe consegnate degli ordini Elettronica (appendice R);
+  - **Ticket**: ticket aperti nel mese;
+  - **Da scorporare**: valore delle righe consegnate e scorporate (da non fatturare); queste righe non entrano
+    nelle altre colonne;
+  - **Conguaglio anagrafica**: (prezzo in anagrafica − prezzo dell'ordine) × quantità sulle righe consegnate il
+    cui prezzo è diverso da quello in anagrafica (le righe senza prezzo di riferimento non contano). Positivo =
+    da fatturare in più rispetto agli ordini, negativo = in meno; tra parentesi il numero di righe.
+  - Dai numeri si apre il dettaglio: gli ordini del mese, i ticket del mese e, per il conguaglio, il **Controllo
+    prezzi** delle bolle del mese (a chi ha quel permesso).
 
 ### Controllo della produttività (per settimana)
 

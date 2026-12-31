@@ -88,6 +88,7 @@ class F:
     REPORT_PRODUTTIVITA = "report_produttivita"
     REPORT_MATERIALE = "report_materiale"
     REPORT_PREZZI = "report_prezzi"
+    REPORT_FATTURAZIONE = "report_fatturazione"
     UTILITA_ERRORI_IMPORTAZIONE = "utilita_errori_importazione"
     UTILITA_RISTAMPA_ETICHETTE = "utilita_ristampa_etichette"
     UTILITA_ANNUNCI = "utilita_annunci"
@@ -188,6 +189,12 @@ FUNZIONI: list[Funzione] = [
     Funzione(F.REPORT_PRODUTTIVITA, Sezione.REPORT, "Analisi produttività"),
     Funzione(F.REPORT_MATERIALE, Sezione.REPORT, "Materiale per reparto e settimana"),
     Funzione(F.REPORT_PREZZI, Sezione.REPORT, "Controllo prezzi (bolle e ordini in lavorazione)"),
+    Funzione(
+        F.REPORT_FATTURAZIONE,
+        Sezione.REPORT,
+        "Dati per fatturazione",
+        "Riepilogo mensile: commesse T, valore delle commesse R, ticket, righe scorporate e conguaglio prezzi.",
+    ),
     Funzione(
         F.UTILITA_ERRORI_IMPORTAZIONE,
         Sezione.UTILITA,
@@ -353,6 +360,7 @@ PROFILI: dict[str, set[str]] = {
         F.DDT_NUMERAZIONI,
         F.TIMBRATURE_VEDERE,
         F.TIMBRATURE_COSTI,
+        F.REPORT_FATTURAZIONE,
     },
     "Cliente": {F.ORDINI_VEDERE, F.NOTE_SCRIVERE, F.AGENDA},
 }

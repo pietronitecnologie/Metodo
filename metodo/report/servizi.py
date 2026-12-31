@@ -751,3 +751,92 @@ def ore_per_lavoratore(settimane: list[dt.date], committenti: Committenti = None
             }
         )
     return {"settimane": list(reversed(settimane)), "righe": righe}
+
+
+# ================================================================== dati per la fatturazione (mensile)
+@dataclass
+class MeseFatturazione:
+    mese: dt.date  # primo giorno del mese
+    commesse_t: int = 0
+    valore_r: Decimal = ZERO
+    ticket: int = 0
+    valore_scorporate: Decimal = ZERO
+    righe_scorporate: int = 0
+    conguaglio: Decimal = ZERO
+    righe_conguaglio: int = 0
+
+    @property
+    def fine(self) -> dt.date:
+        return (self.mese + dt.timedelta(days=32)).replace(day=1) - dt.timedelta(days=1)
+
+
+def dati_fatturazione(anno: int, committenti: Committenti = None) -> dict[str, Any]:
+    """Per ogni mese dell'anno, sulle righe messe in bolla nel mese (data di consegna), escluse le annullate:
+
+    - commesse T: ordini «Pulsanti» (appendice con T, come negli altri report) con almeno una riga consegnata e
+      non scorporata nel mese;
+    - valore R: quantità × prezzo delle righe consegnate e non scorporate degli ordini «Elettronica» (appendice R);
+    - ticket: ticket aperti nel mese;
+    - scorporate: valore (quantità × prezzo) delle righe consegnate nel mese e scorporate (da non fatturare);
+    - conguaglio: (prezzo in anagrafica − prezzo della riga) × quantità sulle righe consegnate e non scorporate
+      con un prezzo di riferimento diverso: positivo = da fatturare in più rispetto agli ordini.
+    """
+    from django.db.models import DecimalField, ExpressionWrapper
+    from django.db.models.functions import Coalesce, ExtractMonth
+
+    from metodo.ticket.models import Ticket
+
+    mesi = {m: MeseFatturazione(dt.date(anno, m, 1)) for m in range(1, 13)}
+    soldi = DecimalField(max_digits=18, decimal_places=4)
+    base = (
+        _righe(committenti)
+        .filter(bolla_emessa=True, data_consegna__year=anno)
+        .exclude(stato=StatoRiga.ANNULLATA)
+        .annotate(m=ExtractMonth("data_consegna"))
+    )
+    valore = ExpressionWrapper(F("qta") * Coalesce("prezzo_unitario", ZERO), output_field=soldi)
+    fatturabili = base.filter(scorporata=False)
+
+    ordini_t: dict[int, set[int]] = defaultdict(set)
+    for m, ordine_id, appendice in fatturabili.values_list("m", "ordine_id", "ordine__appendice").distinct():
+        if categoria(appendice or "") == "Pulsanti (T)":
+            ordini_t[m].add(ordine_id)
+    for m, ids in ordini_t.items():
+        mesi[m].commesse_t = len(ids)
+
+    for m, appendice, v in (
+        fatturabili.values_list("m", "ordine__appendice")
+        .annotate(v=Sum(valore))
+        .values_list("m", "ordine__appendice", "v")
+    ):
+        if categoria(appendice or "") == "Elettronica (R)":
+            mesi[m].valore_r += v or ZERO
+
+    for r in base.filter(scorporata=True).values("m").annotate(v=Sum(valore), n=Count("pk")):
+        mesi[r["m"]].valore_scorporate, mesi[r["m"]].righe_scorporate = r["v"] or ZERO, r["n"]
+
+    rif = Articolo.objects.filter(codice=OuterRef("articolo")).values("prezzo_riferimento")[:1]
+    differenze = (
+        fatturabili.annotate(prezzo_rif=Subquery(rif))
+        .filter(prezzo_rif__isnull=False)
+        .filter(~Q(prezzo_unitario=F("prezzo_rif")) | Q(prezzo_unitario=None))
+        .annotate(
+            diff=ExpressionWrapper((F("prezzo_rif") - Coalesce("prezzo_unitario", ZERO)) * F("qta"), output_field=soldi)
+        )
+    )
+    for r in differenze.values("m").annotate(v=Sum("diff"), n=Count("pk")):
+        mesi[r["m"]].conguaglio, mesi[r["m"]].righe_conguaglio = r["v"] or ZERO, r["n"]
+
+    ticket = Ticket.objects.filter(aperto_il__year=anno)
+    if committenti is not None:
+        ticket = ticket.filter(committente__in=committenti)
+    for r in ticket.annotate(m=ExtractMonth("aperto_il")).values("m").annotate(n=Count("pk")):
+        mesi[r["m"]].ticket = r["n"]
+
+    righe = list(mesi.values())
+    totale = MeseFatturazione(dt.date(anno, 1, 1))
+    for r in righe:
+        for campo in ("commesse_t", "valore_r", "ticket", "valore_scorporate", "righe_scorporate", "conguaglio"):
+            setattr(totale, campo, getattr(totale, campo) + getattr(r, campo))
+        totale.righe_conguaglio += r.righe_conguaglio
+    return {"mesi": righe, "totale": totale}
