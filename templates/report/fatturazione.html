@@ -3,7 +3,8 @@
 {% block contenuto %}
 <h1 class="h4">Dati per fatturazione</h1>
 {% include "committenti/_avviso_report.html" %}
-<p class="small text-muted">Mese per mese, sulle righe <strong>messe in bolla</strong> nel mese (data di consegna), escluse le annullate.
+<p class="small text-muted"><strong>Fatturato netto</strong>: valore delle bolle (DDT) con data nel mese, non annullate:
+quantità × prezzo delle righe in bolla, escluse le righe scorporate. Le altre colonne, mese per mese, sulle righe <strong>messe in bolla</strong> nel mese (data di consegna), escluse le annullate.
 <strong>Commesse T</strong>: ordini Pulsanti (appendice T) con almeno una riga consegnata nel mese. <strong>Valore commesse R</strong>:
 quantità × prezzo delle righe consegnate degli ordini Elettronica (appendice R). <strong>Ticket</strong>: aperti nel mese.
 <strong>Da scorporare</strong>: valore delle righe consegnate e scorporate (da non fatturare), che non entrano nelle altre colonne.
@@ -15,16 +16,17 @@ fatturare in più rispetto agli ordini, negativo = in meno.</p>
   <a class="btn btn-sm btn-outline-primary" href="?anno={{ anno }}&amp;formato=xlsx">Excel</a>
 </form>
 <div class="table-responsive"><table class="table table-sm table-bordered bg-white align-middle text-end" data-dm-ordina="no">
-  <thead><tr><th class="text-start">Mese</th><th>Commesse T</th><th>Valore commesse R</th><th>Ticket</th><th>Da scorporare</th><th>Conguaglio anagrafica</th></tr></thead>
+  <thead><tr><th class="text-start">Mese</th><th>Fatturato netto</th><th>Commesse T</th><th>Valore commesse R</th><th>Ticket</th><th>Da scorporare</th><th>Conguaglio anagrafica</th></tr></thead>
   <tbody>{% for m in mesi %}<tr>
     <td class="text-start text-nowrap">{{ m.mese|date:"F"|capfirst }}</td>
+    <td class="fw-semibold">{% if m.fatturato_netto %}{{ m.fatturato_netto|floatformat:"2g" }} €{% else %}<span class="text-muted fw-normal">—</span>{% endif %}</td>
     <td>{% if m.commesse_t %}<a href="{% url 'ordini:lista' %}?categoria=pulsanti&amp;consegna_dal={{ m.mese|date:'Y-m-d' }}&amp;consegna_al={{ m.fine|date:'Y-m-d' }}" title="Vedi gli ordini Pulsanti consegnati nel mese">{{ m.commesse_t }}</a>{% else %}<span class="text-muted">0</span>{% endif %}</td>
     <td>{% if m.valore_r %}<a href="{% url 'ordini:lista' %}?categoria=elettronica&amp;consegna_dal={{ m.mese|date:'Y-m-d' }}&amp;consegna_al={{ m.fine|date:'Y-m-d' }}" title="Vedi gli ordini Elettronica consegnati nel mese">{{ m.valore_r|floatformat:"2g" }} €</a>{% else %}<span class="text-muted">—</span>{% endif %}</td>
     <td>{% if m.ticket and puo_ticket %}<a href="{% url 'ticket:lista' %}?vista=mese&amp;mese={{ m.mese|date:'Y-m' }}&amp;stato=">{{ m.ticket }}</a>{% elif m.ticket %}{{ m.ticket }}{% else %}<span class="text-muted">0</span>{% endif %}</td>
     <td>{% if m.valore_scorporate %}<span title="{{ m.righe_scorporate }} righe scorporate">{{ m.valore_scorporate|floatformat:"2g" }} €</span>{% else %}<span class="text-muted">—</span>{% endif %}</td>
     <td class="{% if m.conguaglio > 0 %}text-success{% elif m.conguaglio < 0 %}text-danger{% endif %}">{% if m.righe_conguaglio %}{% if puo_prezzi %}<a href="{% url 'report:prezzi' %}?origine=bolle&amp;dal={{ m.mese|date:'Y-m-d' }}&amp;al={{ m.fine|date:'Y-m-d' }}" title="{{ m.righe_conguaglio }} righe con prezzo diverso dall'anagrafica: apri il controllo prezzi">{% endif %}{{ m.conguaglio|floatformat:"2g" }} €{% if puo_prezzi %}</a>{% endif %} <span class="small text-muted">({{ m.righe_conguaglio }})</span>{% else %}<span class="text-muted">—</span>{% endif %}</td>
   </tr>{% endfor %}</tbody>
-  <tfoot><tr class="fw-semibold"><td class="text-start">Totale {{ anno }}</td><td>{{ totale.commesse_t }}</td><td>{{ totale.valore_r|floatformat:"2g" }} €</td><td>{{ totale.ticket }}</td><td>{{ totale.valore_scorporate|floatformat:"2g" }} €</td>
+  <tfoot><tr class="fw-semibold"><td class="text-start">Totale {{ anno }}</td><td>{{ totale.fatturato_netto|floatformat:"2g" }} €</td><td>{{ totale.commesse_t }}</td><td>{{ totale.valore_r|floatformat:"2g" }} €</td><td>{{ totale.ticket }}</td><td>{{ totale.valore_scorporate|floatformat:"2g" }} €</td>
     <td class="{% if totale.conguaglio > 0 %}text-success{% elif totale.conguaglio < 0 %}text-danger{% endif %}">{{ totale.conguaglio|floatformat:"2g" }} € <span class="small text-muted fw-normal">({{ totale.righe_conguaglio }})</span></td></tr></tfoot>
 </table></div>
 <p class="small text-muted">Il totale delle commesse T somma i mesi: una commessa consegnata in due mesi conta in entrambi.</p>

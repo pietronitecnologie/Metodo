@@ -466,6 +466,8 @@ Registra il materiale che arriva dai fornitori.
 - **Dati per fatturazione** (permesso *Dati per fatturazione*, già nel profilo *Amministrazione*): per l'anno
   scelto, una riga per mese con il totale dell'anno, anche in Excel. Si contano le righe **messe in bolla** nel
   mese (data di consegna), escluse le annullate, del cliente scelto in alto:
+  - **Fatturato netto**: dai valori delle **bolle** (DDT) con data nel mese e non annullate: quantità × prezzo
+    di ogni riga in bolla (se in bolla il prezzo manca, quello dell'ordine), escluse le righe scorporate;
   - **Commesse T**: numero di ordini Pulsanti (appendice T) con almeno una riga consegnata nel mese; una
     commessa consegnata in due mesi conta in entrambi;
   - **Valore commesse R**: quantità × prezzo delle righe consegnate degli ordini Elettronica (appendice R);

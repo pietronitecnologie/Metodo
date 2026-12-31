@@ -91,6 +91,35 @@ def test_pagina_excel_e_permesso(client, dati):
     assert "Dati per fatturazione" in html and "Gennaio" in html and "18,00 €" in html
     assert "/report/prezzi/" not in html  # il dettaglio del conguaglio solo a chi vede il controllo prezzi
     ws = load_workbook(io.BytesIO(client.get("/report/fatturazione/?anno=2026&formato=xlsx").content)).active
-    assert [c.value for c in ws[1]][:4] == ["Mese", "Commesse T", "Valore commesse R", "Ticket"]
-    assert ws["A2"].value == "Gennaio 2026" and ws["B2"].value == 2 and ws["G2"].value == 8
-    assert ws["A14"].value == "Totale 2026" and ws["D14"].value == 3
+    assert [c.value for c in ws[1]][:5] == [
+        "Mese",
+        "Fatturato netto (bolle)",
+        "Commesse T",
+        "Valore commesse R",
+        "Ticket",
+    ]
+    assert ws["A2"].value == "Gennaio 2026" and ws["C2"].value == 2 and ws["H2"].value == 8
+    assert ws["A14"].value == "Totale 2026" and ws["E14"].value == 3
+    assert "Fatturato netto" in html
+
+
+def test_fatturato_netto_dalle_bolle(dati):
+    from metodo.consegne.models import DDT, Consegna, RigaConsegnata
+
+    cons = Consegna.objects.create(file_nome="c.txt", file_contenuto=b"")
+    gen = DDT.objects.create(numero="10", anno=2026, data=dt.date(2026, 1, 31))
+    feb = DDT.objects.create(numero="11", anno=2026, data=dt.date(2026, 2, 3))
+    annullato = DDT.objects.create(numero="12", anno=2026, data=dt.date(2026, 1, 20), annullato_il=timezone.now())
+
+    def in_bolla(numero, n_riga, ddt, prezzo=None):
+        r = RigaOrdine.objects.get(ordine__numero=numero, n_riga=f"{n_riga:07d}")
+        RigaConsegnata.objects.create(consegna=cons, riga=r, qta=r.qta, prezzo_unitario=prezzo, ddt=ddt)
+
+    in_bolla("1", 1, gen, Decimal("2.5"))  # 10 × 2,50 = 25 (prezzo in bolla, non quello dell'ordine)
+    in_bolla("3", 1, gen)  # senza prezzo in bolla: quello dell'ordine, 4 × 2,50 = 10
+    in_bolla("3", 2, annullato, Decimal("9"))  # bolla annullata: niente
+    in_bolla("3", 4, feb)  # riga scorporata: niente
+    in_bolla("1", 2, feb)  # 1 × 5 = 5
+    d = servizi.dati_fatturazione(2026)
+    assert d["mesi"][0].fatturato_netto == Decimal(35) and d["mesi"][1].fatturato_netto == Decimal(5)
+    assert d["totale"].fatturato_netto == Decimal(40)

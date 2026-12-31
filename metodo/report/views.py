@@ -289,6 +289,7 @@ def fatturazione(request: HttpRequest) -> HttpResponse:
         righe = [
             [
                 f"{MESI_NOMI[m.mese.month]} {anno}",
+                m.fatturato_netto,
                 m.commesse_t,
                 m.valore_r,
                 m.ticket,
@@ -303,6 +304,7 @@ def fatturazione(request: HttpRequest) -> HttpResponse:
         righe.append(
             [
                 f"Totale {anno}",
+                t.fatturato_netto,
                 t.commesse_t,
                 t.valore_r,
                 t.ticket,
@@ -316,6 +318,7 @@ def fatturazione(request: HttpRequest) -> HttpResponse:
             f"DatiFatturazione_{anno}.xlsx",
             [
                 "Mese",
+                "Fatturato netto (bolle)",
                 "Commesse T",
                 "Valore commesse R",
                 "Ticket",

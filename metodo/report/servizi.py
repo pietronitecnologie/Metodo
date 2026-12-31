@@ -757,6 +757,7 @@ def ore_per_lavoratore(settimane: list[dt.date], committenti: Committenti = None
 @dataclass
 class MeseFatturazione:
     mese: dt.date  # primo giorno del mese
+    fatturato_netto: Decimal = ZERO
     commesse_t: int = 0
     valore_r: Decimal = ZERO
     ticket: int = 0
@@ -771,7 +772,12 @@ class MeseFatturazione:
 
 
 def dati_fatturazione(anno: int, committenti: Committenti = None) -> dict[str, Any]:
-    """Per ogni mese dell'anno, sulle righe messe in bolla nel mese (data di consegna), escluse le annullate:
+    """Per ogni mese dell'anno:
+
+    - fatturato netto: dai valori delle bolle (DDT) con data nel mese, non annullate: quantità × prezzo della riga
+      in bolla (quello dell'ordine se in bolla manca), escluse le righe scorporate e quelle annullate.
+
+    Le altre colonne, sulle righe messe in bolla nel mese (data di consegna), escluse le annullate:
 
     - commesse T: ordini «Pulsanti» (appendice con T, come negli altri report) con almeno una riga consegnata e
       non scorporata nel mese;
@@ -827,6 +833,17 @@ def dati_fatturazione(anno: int, committenti: Committenti = None) -> dict[str, A
     for r in differenze.values("m").annotate(v=Sum("diff"), n=Count("pk")):
         mesi[r["m"]].conguaglio, mesi[r["m"]].righe_conguaglio = r["v"] or ZERO, r["n"]
 
+    in_bolla = RigaConsegnata.objects.filter(
+        ddt__data__year=anno, ddt__annullato_il__isnull=True, riga__scorporata=False
+    ).exclude(riga__stato=StatoRiga.ANNULLATA)
+    if committenti is not None:
+        in_bolla = in_bolla.filter(ddt__committente__in=committenti)
+    importo = ExpressionWrapper(
+        F("qta") * Coalesce("prezzo_unitario", "riga__prezzo_unitario", ZERO), output_field=soldi
+    )
+    for r in in_bolla.annotate(m=ExtractMonth("ddt__data")).values("m").annotate(v=Sum(importo)):
+        mesi[r["m"]].fatturato_netto = r["v"] or ZERO
+
     ticket = Ticket.objects.filter(aperto_il__year=anno)
     if committenti is not None:
         ticket = ticket.filter(committente__in=committenti)
@@ -836,7 +853,15 @@ def dati_fatturazione(anno: int, committenti: Committenti = None) -> dict[str, A
     righe = list(mesi.values())
     totale = MeseFatturazione(dt.date(anno, 1, 1))
     for r in righe:
-        for campo in ("commesse_t", "valore_r", "ticket", "valore_scorporate", "righe_scorporate", "conguaglio"):
+        for campo in (
+            "fatturato_netto",
+            "commesse_t",
+            "valore_r",
+            "ticket",
+            "valore_scorporate",
+            "righe_scorporate",
+            "conguaglio",
+        ):
             setattr(totale, campo, getattr(totale, campo) + getattr(r, campo))
         totale.righe_conguaglio += r.righe_conguaglio
     return {"mesi": righe, "totale": totale}
